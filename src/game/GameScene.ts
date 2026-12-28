@@ -6,6 +6,9 @@ const MAX_MISTAKES = 3;
 const FIRST_TRAVEL_MS = 3200;
 const LAST_TRAVEL_MS = 1450;
 const WAGON_GAP_MS = 280;
+const PHASE_TWO_AFTER_MS = 60_000;
+const PHASE_TWO_SPEED = 1.25;
+const PHASE_TWO_GAP_MS = 180;
 
 const TRACK_Y = 160;
 const WAGON_START_X = 115;
@@ -38,6 +41,7 @@ export class GameScene extends Phaser.Scene {
   private readonly timerLabel = document.querySelector<HTMLElement>('#timer')!;
   private readonly pauseButton = document.querySelector<HTMLButtonElement>('#pause')!;
   private readonly pauseIndicator = document.querySelector<HTMLElement>('#pause-indicator')!;
+  private readonly phaseLabel = document.querySelector<HTMLElement>('#phase')!;
   private readonly feedback = document.querySelector<HTMLElement>('#feedback')!;
 
   private signal!: Phaser.GameObjects.Graphics;
@@ -46,6 +50,7 @@ export class GameScene extends Phaser.Scene {
   private wagonSymbol!: Phaser.GameObjects.Text;
   private active = false;
   private paused = false;
+  private phase: 1 | 2 = 1;
   private elapsed = 0;
   private nextWagonAt = 0;
   private selectedRoute: Route = 0;
@@ -96,6 +101,8 @@ export class GameScene extends Phaser.Scene {
     this.elapsed = Math.min(SHIFT_MS, this.elapsed + delta);
     this.updateClock();
 
+    if (this.phase === 1 && this.elapsed >= PHASE_TWO_AFTER_MS) this.enterPhaseTwo();
+
     if (this.wagon) this.moveWagon(this.wagon);
     if (!this.active) return;
 
@@ -118,6 +125,8 @@ export class GameScene extends Phaser.Scene {
     this.mistakes = 0;
     this.wagon = null;
     this.destinationStreak = 0;
+    this.phase = 1;
+    this.updatePhaseLabel();
     this.updateScore();
     this.updateClock();
     this.setFeedback('Первый вагон на подходе.');
@@ -162,7 +171,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnWagon(): void {
-    const travelMs = Phaser.Math.Linear(FIRST_TRAVEL_MS, LAST_TRAVEL_MS, this.elapsed / SHIFT_MS);
+    const speed = this.phase === 2 ? PHASE_TWO_SPEED : 1;
+    const travelMs = Phaser.Math.Linear(FIRST_TRAVEL_MS, LAST_TRAVEL_MS, this.elapsed / SHIFT_MS) / speed;
     if (this.elapsed + travelMs > SHIFT_MS) {
       this.nextWagonAt = SHIFT_MS;
       return;
@@ -203,7 +213,7 @@ export class GameScene extends Phaser.Scene {
   private resolveWagon(correct: boolean): void {
     this.wagon = null;
     this.wagonView.setVisible(false);
-    this.nextWagonAt = this.elapsed + WAGON_GAP_MS;
+    this.nextWagonAt = this.elapsed + (this.phase === 2 ? PHASE_TWO_GAP_MS : WAGON_GAP_MS);
 
     if (correct) {
       this.score += 1;
@@ -228,6 +238,16 @@ export class GameScene extends Phaser.Scene {
     this.startButton.textContent = 'Начать заново';
     this.startButton.hidden = false;
     this.startButton.focus({ preventScroll: true });
+  }
+
+  private enterPhaseTwo(): void {
+    this.phase = 2;
+    this.updatePhaseLabel();
+  }
+
+  private updatePhaseLabel(): void {
+    this.phaseLabel.textContent = `ФАЗА ${this.phase}`;
+    this.phaseLabel.dataset.phase = String(this.phase);
   }
 
   private updateScore(): void {

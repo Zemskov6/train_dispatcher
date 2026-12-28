@@ -57,6 +57,7 @@ h1 {
 
 .stats {
   display: flex;
+  flex-wrap: wrap;
   gap: clamp(14px, 3vw, 28px);
   margin: 0;
 }
@@ -71,6 +72,10 @@ h1 {
   font-size: clamp(20px, 4vw, 26px);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
+#phase[data-phase="2"] {
+  color: #ffc475;
 }
 
 .playfield {
