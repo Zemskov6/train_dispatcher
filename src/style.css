@@ -73,6 +73,24 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.playfield {
+  position: relative;
+}
+
+#pause-indicator {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 16px;
+  border: 1px solid #ffc475;
+  border-radius: 7px;
+  background: #142229;
+  color: #ffc475;
+  font-weight: 750;
+  pointer-events: none;
+}
+
 #game {
   width: 100%;
   aspect-ratio: 3;
@@ -174,12 +192,14 @@ kbd {
   color: #ffb9ad;
 }
 
-#start {
+#start,
+#pause {
   background: #e4f2ee;
   color: #142229;
 }
 
-#start:hover {
+#start:hover,
+#pause:hover {
   background: #bde8d9;
 }
 

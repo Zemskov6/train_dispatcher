@@ -36,6 +36,8 @@ export class GameScene extends Phaser.Scene {
   private readonly scoreLabel = document.querySelector<HTMLElement>('#score')!;
   private readonly livesLabel = document.querySelector<HTMLElement>('#lives')!;
   private readonly timerLabel = document.querySelector<HTMLElement>('#timer')!;
+  private readonly pauseButton = document.querySelector<HTMLButtonElement>('#pause')!;
+  private readonly pauseIndicator = document.querySelector<HTMLElement>('#pause-indicator')!;
   private readonly feedback = document.querySelector<HTMLElement>('#feedback')!;
 
   private signal!: Phaser.GameObjects.Graphics;
@@ -43,6 +45,7 @@ export class GameScene extends Phaser.Scene {
   private wagonView!: Phaser.GameObjects.Container;
   private wagonSymbol!: Phaser.GameObjects.Text;
   private active = false;
+  private paused = false;
   private elapsed = 0;
   private nextWagonAt = 0;
   private selectedRoute: Route = 0;
@@ -70,17 +73,25 @@ export class GameScene extends Phaser.Scene {
     const events = new AbortController();
     const options = { signal: events.signal };
     this.startButton.addEventListener('click', () => this.startShift(), options);
+    this.pauseButton.addEventListener('click', () => this.togglePause(), options);
+    document.addEventListener('keydown', (event) => {
+      if (!this.active || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.code === 'KeyP' || event.key === 'Escape') {
+        event.preventDefault();
+        this.togglePause();
+      }
+    }, options);
     this.routeButtons[0].addEventListener('click', () => this.selectRoute(0), options);
     this.routeButtons[1].addEventListener('click', () => this.selectRoute(1), options);
     this.input.keyboard?.addCapture(['UP', 'DOWN']);
     this.input.keyboard?.on('keydown-UP', () => this.selectRoute(0));
     this.input.keyboard?.on('keydown-DOWN', () => this.selectRoute(1));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => events.abort());
-    this.selectRoute(0);
+    this.drawSelectedRoute();
   }
 
   update(_time: number, delta: number): void {
-    if (!this.active) return;
+    if (!this.active || this.paused) return;
 
     this.elapsed = Math.min(SHIFT_MS, this.elapsed + delta);
     this.updateClock();
@@ -97,6 +108,10 @@ export class GameScene extends Phaser.Scene {
 
   private startShift(): void {
     this.active = true;
+    this.paused = false;
+    this.pauseIndicator.hidden = true;
+    this.pauseButton.hidden = false;
+    this.pauseButton.textContent = 'Пауза';
     this.elapsed = 0;
     this.nextWagonAt = 0;
     this.score = 0;
@@ -115,8 +130,24 @@ export class GameScene extends Phaser.Scene {
     track('game_start', { run_id: runId });
   }
 
+  private togglePause(): void {
+    if (!this.active) return;
+
+    this.paused = !this.paused;
+    this.pauseIndicator.hidden = !this.paused;
+    this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза';
+    this.routeButtons.forEach((button) => { button.disabled = this.paused; });
+    if (this.paused) this.pauseButton.focus({ preventScroll: true });
+  }
+
   private selectRoute(route: Route): void {
+    if (!this.active || this.paused) return;
     this.selectedRoute = route;
+    this.drawSelectedRoute();
+  }
+
+  private drawSelectedRoute(): void {
+    const route = this.selectedRoute;
     this.routeButtons.forEach((button, index) => {
       button.setAttribute('aria-pressed', String(index === route));
     });
@@ -188,6 +219,7 @@ export class GameScene extends Phaser.Scene {
 
   private endShift(completed: boolean): void {
     this.active = false;
+    this.pauseButton.hidden = true;
     this.wagon = null;
     this.wagonView.setVisible(false);
     const result = completed ? 'Смена завершена!' : 'Смена прервана. Три ошибки.';
