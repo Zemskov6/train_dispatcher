@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a1217" />
+    <meta name="theme-color" content="#12161A" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Roboto+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>Ночная диспетчерская</title>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">
@@ -23,36 +26,60 @@
     <main id="app">
       <section class="station" aria-labelledby="game-title">
         <header class="station-header">
-          <div>
+          <div class="station-title">
+            <p class="eyebrow">Пост ЭЦ / Станция «Ночная»</p>
             <h1 id="game-title">Ночная диспетчерская</h1>
-            <p class="instructions">Совмещай символ вагона с путём. Выбирай путь до того, как вагон проедет стрелку.</p>
           </div>
           <dl class="stats">
-            <div><dt>Счёт</dt><dd id="score">0</dd></div>
-            <div><dt>Жизни</dt><dd id="lives">3 / 3</dd></div>
-            <div><dt>До конца смены</dt><dd id="timer">4:00</dd></div>
+            <div><dt>До конца смены</dt><dd id="timer">04:00</dd></div>
+            <div><dt>Счёт</dt><dd id="score">00</dd></div>
+            <div><dt>Пропущено</dt><dd id="passed">00</dd></div>
+            <div><dt>Столкновения</dt><dd id="lives">00 / 03</dd></div>
             <div><dt>Режим</dt><dd id="phase" role="status">ФАЗА 1</dd></div>
           </dl>
         </header>
-        <div class="playfield">
-          <div id="game" role="img" aria-label="Схема станции с двумя путями и движущимися вагонами"></div>
-          <div id="phase-notice" role="status" hidden>ФАЗА 2 — ускорение<br><small>Вагоны быстрее. Интервалы короче.</small></div>
-          <span id="delivery-notice" aria-hidden="true" hidden>+1</span>
-          <div id="pause-indicator" role="status" hidden>ПАУЗА</div>
+        <div class="workspace">
+          <section class="track-panel" aria-labelledby="track-heading">
+            <div class="panel-head">
+              <h2 id="track-heading">Путевая схема</h2>
+              <div class="legend" aria-label="Сигналы">
+                <span><i class="free"></i> Свободно</span>
+                <span><i class="attention"></i> Внимание</span>
+                <span><i class="occupied"></i> Занято</span>
+              </div>
+            </div>
+            <div class="playfield">
+              <div id="phase-notice" role="status" hidden>ФАЗА 2 <span>Ускоренный пропуск</span></div>
+              <div class="diagram">
+                <div id="game" role="img" aria-label="Схема станции с двумя приёмоотправочными путями и стрелкой номер 01"></div>
+                <div id="pause-indicator" role="status" hidden><span>ПАУЗА</span></div>
+              </div>
+            </div>
+            <div class="dispatch-line">
+              <output id="train-status">Поездов на подходе нет</output>
+              <output id="route-status">Стрелка № 01 · нормальное положение</output>
+            </div>
+          </section>
+          <aside class="journal" aria-labelledby="log-heading">
+            <div class="panel-head"><h2 id="log-heading">Журнал дежурного</h2><span>ММ:СС</span></div>
+            <ol id="event-log" role="log" aria-live="polite">
+              <li><time>00:00</time><span>Пульт готов к работе</span></li>
+            </ol>
+          </aside>
         </div>
-        <p id="route-status" role="status">Выбери путь до стрелки</p>
         <div class="controls" role="group" aria-label="Переключение стрелки">
+          <div class="switch-label"><strong>СТРЕЛКА 01</strong><output id="switch-state">Нормальное</output></div>
           <button type="button" class="route upper" id="upper-route" aria-keyshortcuts="ArrowUp" aria-pressed="true" disabled>
-            <span aria-hidden="true">◆</span> Бирюзовый путь <kbd aria-hidden="true">↑</kbd>
+            <kbd aria-hidden="true">↑</kbd> Путь I · Нормальное
           </button>
           <button type="button" class="route lower" id="lower-route" aria-keyshortcuts="ArrowDown" aria-pressed="false" disabled>
-            <span aria-hidden="true">●</span> Янтарный путь <kbd aria-hidden="true">↓</kbd>
+            <kbd aria-hidden="true">↓</kbd> Путь II · Переведена
           </button>
         </div>
-        <p id="start-hint">Продержись 4 минуты. Совмещай ◆ и ● на вагоне и пути. Управляй клавишами ↑ / ↓ или кнопками ниже схемы.</p>
+        <p id="start-hint">Переведи стрелку на путь, указанный в номере маршрута поезда. Маршрут фиксируется на стрелке.</p>
         <p id="shift-summary" role="status" hidden></p>
         <footer class="shift">
-          <p id="feedback" role="status">Продержись до конца смены. Три ошибки её прервут.</p>
+          <p id="feedback" role="status">Смена 04:00 · предел 3 столкновения</p>
           <div class="shift-actions">
             <button type="button" id="pause" aria-keyshortcuts="P Escape" title="P / Esc" hidden>Пауза</button>
             <button type="button" id="start">Начать смену</button>
