@@ -6,7 +6,7 @@ const MAX_MISTAKES = 3;
 const FIRST_TRAVEL_MS = 3200;
 const LAST_TRAVEL_MS = 1450;
 const WAGON_GAP_MS = 280;
-const PHASE_TWO_AFTER_MS = 60_000;
+const PHASE_TWO_SCORE = 10;
 const PHASE_TWO_SPEED = 1.25;
 const PHASE_TWO_GAP_MS = 180;
 
@@ -100,8 +100,6 @@ export class GameScene extends Phaser.Scene {
 
     this.elapsed = Math.min(SHIFT_MS, this.elapsed + delta);
     this.updateClock();
-
-    if (this.phase === 1 && this.elapsed >= PHASE_TWO_AFTER_MS) this.enterPhaseTwo();
 
     if (this.wagon) this.moveWagon(this.wagon);
     if (!this.active) return;
@@ -213,16 +211,17 @@ export class GameScene extends Phaser.Scene {
   private resolveWagon(correct: boolean): void {
     this.wagon = null;
     this.wagonView.setVisible(false);
-    this.nextWagonAt = this.elapsed + (this.phase === 2 ? PHASE_TWO_GAP_MS : WAGON_GAP_MS);
 
     if (correct) {
       this.score += 1;
       this.setFeedback('✓ Вагон на нужном пути. +1 к счёту.', 'good');
+      if (this.phase === 1 && this.score >= PHASE_TWO_SCORE) this.enterPhaseTwo();
     } else {
       this.mistakes += 1;
       this.setFeedback('× Вагон ушёл на чужой путь. −1 жизнь.', 'bad');
     }
 
+    this.nextWagonAt = this.elapsed + (this.phase === 2 ? PHASE_TWO_GAP_MS : WAGON_GAP_MS);
     this.updateScore();
     if (this.mistakes >= MAX_MISTAKES) this.endShift(false);
   }
