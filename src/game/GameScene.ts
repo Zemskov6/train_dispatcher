@@ -131,6 +131,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startShift(): void {
+    this.startButton.textContent = 'Начать заново';
     this.active = true;
     this.paused = false;
     this.elapsed = 0;
@@ -138,6 +139,8 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.mistakes = 0;
     this.wagon = null;
+    this.wagonView.setVisible(false);
+    this.lastDestination = 1;
     this.destinationStreak = 0;
     this.phase = 1;
     this.clearEffects();
@@ -260,16 +263,14 @@ export class GameScene extends Phaser.Scene {
     this.wagon = null;
     this.wagonView.setVisible(false);
     const result = completed ? 'Смена завершена!' : 'Смена прервана. Три ошибки.';
-    this.setFeedback(`${result} Счёт: ${this.score}.`, completed ? 'good' : 'bad');
+    this.setFeedback('');
     this.shiftSummary.textContent = `${result} Доставлено вагонов: ${this.score}. Ошибки: ${this.mistakes} / ${GAME_RULES.maxMistakes}.`;
     this.shiftSummary.hidden = false;
-    this.startButton.textContent = 'Начать заново';
     this.syncShiftControls();
-    this.startButton.focus({ preventScroll: true });
+    this.startButton.focus();
   }
 
   private syncShiftControls(): void {
-    this.startButton.hidden = this.active;
     this.pauseButton.hidden = !this.active;
     this.pauseIndicator.hidden = !this.paused;
     this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза · P / Esc';
