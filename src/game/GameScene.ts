@@ -8,8 +8,8 @@ const GAME_RULES = {
   lastTravelMs: 2250,
   wagonGapMs: 600,
   phaseTwoScore: 10,
-  phaseTwoSpeed: 1.25,
-  phaseTwoGapMs: 370,
+  phaseTwoSpeed: 1.8,
+  phaseTwoGapMs: 140,
 };
 
 const TRACK_Y = 160;
