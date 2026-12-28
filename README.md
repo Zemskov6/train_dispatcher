@@ -7,32 +7,3 @@
 5. Смена длится 75 секунд и заканчивается досрочно после трёх ошибок.
 
 На итоговом экране показан счёт. Кнопка «Начать заново» сбрасывает счёт, жизни и таймер.
-
-## Локальный запуск
-
-Нужны Node.js 22 или новее и npm. Стек проекта — TypeScript, Phaser и Vite.
-
-```bash
-npm install
-npm run dev
-```
-
-Открой адрес, который выводит Vite, обычно `http://localhost:5173/`.
-
-## Проверка и публикация
-
-```bash
-npm run typecheck
-npm run build
-npm run preview
-```
-
-Сборка находится в `dist/`. Для публикации в личном репозитории в **Settings → Pages** выбери **GitHub Actions**. Workflow [Deploy to GitHub Pages](./.github/workflows/deploy.yml) срабатывает после push в `main` или `master`. Публичный адрес появится в результате деплоя.
-
-## Код
-
-- [GameScene.ts](./src/game/GameScene.ts) задаёт правила смены, движение вагона и отрисовку путей. Длительность и запас жизней задаются в `SHIFT_MS` и `MAX_MISTAKES`.
-- [index.html](./index.html) и [style.css](./src/style.css) содержат панель счёта, подсказку и кнопки.
-- [ASSIGNMENT_01.md](./ASSIGNMENT_01.md) содержит условия сдачи.
-
-В прототипе одна станция. Таблица рекордов и дополнительные уровни пока не реализованы.
