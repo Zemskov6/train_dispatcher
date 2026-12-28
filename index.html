@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111827" />
-    <title>Game Dev Starter</title>
+    <meta name="theme-color" content="#0a1217" />
+    <title>Ночная диспетчерская</title>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">
       (function(m,e,t,r,i,k,a){
@@ -21,7 +21,32 @@
   <body>
     <noscript><div><img src="https://mc.yandex.ru/watch/114657868" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
     <main id="app">
-      <div id="game"></div>
+      <section class="station" aria-labelledby="game-title">
+        <header class="station-header">
+          <div>
+            <h1 id="game-title">Ночная диспетчерская</h1>
+            <p class="instructions">Совмещай символ вагона с путём. Выбирай путь до того, как вагон проедет стрелку.</p>
+          </div>
+          <dl class="stats">
+            <div><dt>Счёт</dt><dd id="score">0</dd></div>
+            <div><dt>Жизни</dt><dd id="lives">3 / 3</dd></div>
+            <div><dt>До конца смены</dt><dd id="timer">1:15</dd></div>
+          </dl>
+        </header>
+        <div id="game" role="img" aria-label="Схема станции с двумя путями и движущимися вагонами"></div>
+        <div class="controls" role="group" aria-label="Переключение стрелки">
+          <button type="button" class="route upper" id="upper-route" aria-keyshortcuts="ArrowUp" aria-pressed="true" disabled>
+            <span aria-hidden="true">◆</span> Бирюзовый путь <kbd aria-hidden="true">↑</kbd>
+          </button>
+          <button type="button" class="route lower" id="lower-route" aria-keyshortcuts="ArrowDown" aria-pressed="false" disabled>
+            <span aria-hidden="true">●</span> Янтарный путь <kbd aria-hidden="true">↓</kbd>
+          </button>
+        </div>
+        <footer class="shift">
+          <p id="feedback" role="status">Продержись до конца смены. Три ошибки её прервут.</p>
+          <button type="button" id="start">Начать смену</button>
+        </footer>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
