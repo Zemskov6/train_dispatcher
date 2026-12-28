@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
 import { track } from '../analytics';
 
-const SHIFT_MS = 75_000;
-const MAX_MISTAKES = 3;
-const FIRST_TRAVEL_MS = 3200;
-const LAST_TRAVEL_MS = 1450;
-const WAGON_GAP_MS = 280;
-const PHASE_TWO_SCORE = 10;
-const PHASE_TWO_SPEED = 1.25;
-const PHASE_TWO_GAP_MS = 180;
+const GAME_RULES = {
+  shiftMs: 75_000,
+  maxMistakes: 3,
+  firstTravelMs: 3200,
+  lastTravelMs: 1450,
+  wagonGapMs: 280,
+  phaseTwoScore: 10,
+  phaseTwoSpeed: 1.25,
+  phaseTwoGapMs: 180,
+};
 
 const TRACK_Y = 160;
 const WAGON_START_X = 115;
@@ -92,19 +94,20 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-UP', () => this.selectRoute(0));
     this.input.keyboard?.on('keydown-DOWN', () => this.selectRoute(1));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => events.abort());
+    this.syncShiftControls();
     this.drawSelectedRoute();
   }
 
   update(_time: number, delta: number): void {
     if (!this.active || this.paused) return;
 
-    this.elapsed = Math.min(SHIFT_MS, this.elapsed + delta);
+    this.elapsed = Math.min(GAME_RULES.shiftMs, this.elapsed + delta);
     this.updateClock();
 
     if (this.wagon) this.moveWagon(this.wagon);
     if (!this.active) return;
 
-    if (this.elapsed >= SHIFT_MS) {
+    if (this.elapsed >= GAME_RULES.shiftMs) {
       this.endShift(true);
     } else if (!this.wagon && this.elapsed >= this.nextWagonAt) {
       this.spawnWagon();
@@ -114,9 +117,6 @@ export class GameScene extends Phaser.Scene {
   private startShift(): void {
     this.active = true;
     this.paused = false;
-    this.pauseIndicator.hidden = true;
-    this.pauseButton.hidden = false;
-    this.pauseButton.textContent = 'Пауза';
     this.elapsed = 0;
     this.nextWagonAt = 0;
     this.score = 0;
@@ -128,10 +128,9 @@ export class GameScene extends Phaser.Scene {
     this.updateScore();
     this.updateClock();
     this.setFeedback('Первый вагон на подходе.');
-    this.routeButtons.forEach((button) => { button.disabled = false; });
+    this.syncShiftControls();
     this.selectRoute(0);
     this.routeButtons[0].focus({ preventScroll: true });
-    this.startButton.hidden = true;
 
     const runId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     track('game_start', { run_id: runId });
@@ -141,9 +140,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.active) return;
 
     this.paused = !this.paused;
-    this.pauseIndicator.hidden = !this.paused;
-    this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза';
-    this.routeButtons.forEach((button) => { button.disabled = this.paused; });
+    this.syncShiftControls();
     if (this.paused) this.pauseButton.focus({ preventScroll: true });
   }
 
@@ -169,10 +166,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnWagon(): void {
-    const speed = this.phase === 2 ? PHASE_TWO_SPEED : 1;
-    const travelMs = Phaser.Math.Linear(FIRST_TRAVEL_MS, LAST_TRAVEL_MS, this.elapsed / SHIFT_MS) / speed;
-    if (this.elapsed + travelMs > SHIFT_MS) {
-      this.nextWagonAt = SHIFT_MS;
+    const speed = this.phase === 2 ? GAME_RULES.phaseTwoSpeed : 1;
+    const travelMs = Phaser.Math.Linear(GAME_RULES.firstTravelMs, GAME_RULES.lastTravelMs, this.elapsed / GAME_RULES.shiftMs) / speed;
+    if (this.elapsed + travelMs > GAME_RULES.shiftMs) {
+      this.nextWagonAt = GAME_RULES.shiftMs;
       return;
     }
 
@@ -215,28 +212,34 @@ export class GameScene extends Phaser.Scene {
     if (correct) {
       this.score += 1;
       this.setFeedback('✓ Вагон на нужном пути. +1 к счёту.', 'good');
-      if (this.phase === 1 && this.score >= PHASE_TWO_SCORE) this.enterPhaseTwo();
+      if (this.phase === 1 && this.score >= GAME_RULES.phaseTwoScore) this.enterPhaseTwo();
     } else {
       this.mistakes += 1;
       this.setFeedback('× Вагон ушёл на чужой путь. −1 жизнь.', 'bad');
     }
 
-    this.nextWagonAt = this.elapsed + (this.phase === 2 ? PHASE_TWO_GAP_MS : WAGON_GAP_MS);
+    this.nextWagonAt = this.elapsed + (this.phase === 2 ? GAME_RULES.phaseTwoGapMs : GAME_RULES.wagonGapMs);
     this.updateScore();
-    if (this.mistakes >= MAX_MISTAKES) this.endShift(false);
+    if (this.mistakes >= GAME_RULES.maxMistakes) this.endShift(false);
   }
 
   private endShift(completed: boolean): void {
     this.active = false;
-    this.pauseButton.hidden = true;
     this.wagon = null;
     this.wagonView.setVisible(false);
     const result = completed ? 'Смена завершена!' : 'Смена прервана. Три ошибки.';
     this.setFeedback(`${result} Счёт: ${this.score}.`, completed ? 'good' : 'bad');
-    this.routeButtons.forEach((button) => { button.disabled = true; });
     this.startButton.textContent = 'Начать заново';
-    this.startButton.hidden = false;
+    this.syncShiftControls();
     this.startButton.focus({ preventScroll: true });
+  }
+
+  private syncShiftControls(): void {
+    this.startButton.hidden = this.active;
+    this.pauseButton.hidden = !this.active;
+    this.pauseIndicator.hidden = !this.paused;
+    this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза';
+    this.routeButtons.forEach((button) => { button.disabled = !this.active || this.paused; });
   }
 
   private enterPhaseTwo(): void {
@@ -251,11 +254,11 @@ export class GameScene extends Phaser.Scene {
 
   private updateScore(): void {
     this.scoreLabel.textContent = String(this.score);
-    this.livesLabel.textContent = `${MAX_MISTAKES - this.mistakes} / ${MAX_MISTAKES}`;
+    this.livesLabel.textContent = `${GAME_RULES.maxMistakes - this.mistakes} / ${GAME_RULES.maxMistakes}`;
   }
 
   private updateClock(): void {
-    const seconds = Math.ceil((SHIFT_MS - this.elapsed) / 1000);
+    const seconds = Math.ceil((GAME_RULES.shiftMs - this.elapsed) / 1000);
     const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     if (this.timerLabel.textContent !== clock) this.timerLabel.textContent = clock;
   }
