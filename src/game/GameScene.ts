@@ -2,14 +2,14 @@ import Phaser from 'phaser';
 import { track } from '../analytics';
 
 const GAME_RULES = {
-  shiftMs: 75_000,
+  shiftMs: 240_000,
   maxMistakes: 3,
-  firstTravelMs: 3200,
-  lastTravelMs: 1450,
-  wagonGapMs: 280,
+  firstTravelMs: 3800,
+  lastTravelMs: 2250,
+  wagonGapMs: 600,
   phaseTwoScore: 10,
   phaseTwoSpeed: 1.25,
-  phaseTwoGapMs: 180,
+  phaseTwoGapMs: 370,
 };
 
 const TRACK_Y = 160;
@@ -95,6 +95,7 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-DOWN', () => this.selectRoute(1));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => events.abort());
     this.syncShiftControls();
+    this.updateClock();
     this.drawSelectedRoute();
   }
 
@@ -238,7 +239,7 @@ export class GameScene extends Phaser.Scene {
     this.startButton.hidden = this.active;
     this.pauseButton.hidden = !this.active;
     this.pauseIndicator.hidden = !this.paused;
-    this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза';
+    this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза · P / Esc';
     this.routeButtons.forEach((button) => { button.disabled = !this.active || this.paused; });
   }
 
