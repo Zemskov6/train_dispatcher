@@ -36,8 +36,11 @@
         </header>
         <div class="playfield">
           <div id="game" role="img" aria-label="Схема станции с двумя путями и движущимися вагонами"></div>
+          <div id="phase-notice" role="status" hidden>ФАЗА 2 — ускорение<br><small>Вагоны быстрее. Интервалы короче.</small></div>
+          <span id="delivery-notice" aria-hidden="true" hidden>+1</span>
           <div id="pause-indicator" role="status" hidden>ПАУЗА</div>
         </div>
+        <p id="route-status" role="status">Выбери путь до стрелки</p>
         <div class="controls" role="group" aria-label="Переключение стрелки">
           <button type="button" class="route upper" id="upper-route" aria-keyshortcuts="ArrowUp" aria-pressed="true" disabled>
             <span aria-hidden="true">◆</span> Бирюзовый путь <kbd aria-hidden="true">↑</kbd>
@@ -46,6 +49,8 @@
             <span aria-hidden="true">●</span> Янтарный путь <kbd aria-hidden="true">↓</kbd>
           </button>
         </div>
+        <p id="start-hint">Продержись 4 минуты. Совмещай ◆ и ● на вагоне и пути. Управляй клавишами ↑ / ↓ или кнопками ниже схемы.</p>
+        <p id="shift-summary" role="status" hidden></p>
         <footer class="shift">
           <p id="feedback" role="status">Продержись до конца смены. Три ошибки её прервут.</p>
           <button type="button" id="pause" aria-keyshortcuts="P Escape" title="P / Esc" hidden>Пауза</button>

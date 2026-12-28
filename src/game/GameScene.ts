@@ -12,6 +12,9 @@ const GAME_RULES = {
   phaseTwoGapMs: 140,
 };
 
+const DELIVERY_FEEDBACK_MS = 850;
+const PHASE_NOTICE_MS = 2400;
+
 const TRACK_Y = 160;
 const WAGON_START_X = 115;
 const SWITCH_X = 476;
@@ -46,6 +49,16 @@ export class GameScene extends Phaser.Scene {
   private readonly phaseLabel = document.querySelector<HTMLElement>('#phase')!;
   private readonly feedback = document.querySelector<HTMLElement>('#feedback')!;
 
+  private readonly routeStatus = document.querySelector<HTMLElement>('#route-status')!;
+  private readonly phaseNotice = document.querySelector<HTMLElement>('#phase-notice')!;
+  private readonly deliveryNotice = document.querySelector<HTMLElement>('#delivery-notice')!;
+  private readonly shiftSummary = document.querySelector<HTMLElement>('#shift-summary')!;
+  private readonly startHint = document.querySelector<HTMLElement>('#start-hint')!;
+  private deliveryUntil = 0;
+  private phaseNoticeUntil = 0;
+  private deliveryRoute: Route = 0;
+  private deliveryGlow!: Phaser.GameObjects.Graphics;
+
   private signal!: Phaser.GameObjects.Graphics;
   private wagonArt!: Phaser.GameObjects.Graphics;
   private wagonView!: Phaser.GameObjects.Container;
@@ -69,6 +82,7 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.drawBoard();
     this.signal = this.add.graphics();
+    this.deliveryGlow = this.add.graphics();
     this.wagonArt = this.add.graphics();
     this.wagonSymbol = this.add.text(0, -2, '', {
       fontFamily: 'system-ui, sans-serif',
@@ -107,6 +121,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.wagon) this.moveWagon(this.wagon);
     if (!this.active) return;
+    this.updateEffects();
 
     if (this.elapsed >= GAME_RULES.shiftMs) {
       this.endShift(true);
@@ -125,6 +140,10 @@ export class GameScene extends Phaser.Scene {
     this.wagon = null;
     this.destinationStreak = 0;
     this.phase = 1;
+    this.clearEffects();
+    this.shiftSummary.hidden = true;
+    this.startHint.hidden = true;
+    this.routeStatus.textContent = 'Выбери путь до стрелки';
     this.updatePhaseLabel();
     this.updateScore();
     this.updateClock();
@@ -181,6 +200,7 @@ export class GameScene extends Phaser.Scene {
     this.destinationStreak = destination === this.lastDestination ? this.destinationStreak + 1 : 1;
     this.lastDestination = destination;
     this.wagon = { destination, route: null, startedAt: this.elapsed, travelMs };
+    this.routeStatus.textContent = 'Выбери путь до стрелки';
 
     const { color, symbol } = ROUTES[destination];
     this.wagonArt.clear();
@@ -199,7 +219,10 @@ export class GameScene extends Phaser.Scene {
     const x = Phaser.Math.Linear(WAGON_START_X, WAGON_END_X, progress);
 
     // Колёса уже на выбранной ветке. Стрелка теперь влияет на следующий вагон.
-    if (x >= SWITCH_X && wagon.route === null) wagon.route = this.selectedRoute;
+    if (x >= SWITCH_X && wagon.route === null) {
+      wagon.route = this.selectedRoute;
+      this.routeStatus.textContent = `Маршрут выбран · ${ROUTES[wagon.route].symbol}. Стрелка — для следующего вагона`;
+    }
     const y = wagon.route === null ? TRACK_Y : this.branchY(x, wagon.route);
     this.wagonView.setPosition(x, y);
 
@@ -207,11 +230,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   private resolveWagon(correct: boolean): void {
+    const arrivedRoute = this.wagon!.route!;
     this.wagon = null;
+    this.routeStatus.textContent = 'Следующий вагон на подходе';
     this.wagonView.setVisible(false);
 
     if (correct) {
       this.score += 1;
+      this.deliveryRoute = arrivedRoute;
+      this.deliveryUntil = this.elapsed + DELIVERY_FEEDBACK_MS;
+      this.deliveryNotice.style.top = `${ROUTES[arrivedRoute].y / 320 * 100}%`;
+      this.deliveryNotice.style.color = `#${ROUTES[arrivedRoute].color.toString(16)}`;
       this.setFeedback('✓ Вагон на нужном пути. +1 к счёту.', 'good');
       if (this.phase === 1 && this.score >= GAME_RULES.phaseTwoScore) this.enterPhaseTwo();
     } else {
@@ -226,10 +255,14 @@ export class GameScene extends Phaser.Scene {
 
   private endShift(completed: boolean): void {
     this.active = false;
+    this.clearEffects();
+    this.routeStatus.textContent = 'Смена окончена';
     this.wagon = null;
     this.wagonView.setVisible(false);
     const result = completed ? 'Смена завершена!' : 'Смена прервана. Три ошибки.';
     this.setFeedback(`${result} Счёт: ${this.score}.`, completed ? 'good' : 'bad');
+    this.shiftSummary.textContent = `${result} Доставлено вагонов: ${this.score}. Ошибки: ${this.mistakes} / ${GAME_RULES.maxMistakes}.`;
+    this.shiftSummary.hidden = false;
     this.startButton.textContent = 'Начать заново';
     this.syncShiftControls();
     this.startButton.focus({ preventScroll: true });
@@ -245,7 +278,30 @@ export class GameScene extends Phaser.Scene {
 
   private enterPhaseTwo(): void {
     this.phase = 2;
+    this.phaseNoticeUntil = this.elapsed + PHASE_NOTICE_MS;
     this.updatePhaseLabel();
+  }
+
+  private updateEffects(): void {
+    this.phaseNotice.hidden = this.elapsed >= this.phaseNoticeUntil;
+    this.deliveryGlow.clear();
+    const remaining = Math.max(0, (this.deliveryUntil - this.elapsed) / DELIVERY_FEEDBACK_MS);
+    this.deliveryNotice.hidden = remaining === 0;
+    if (remaining === 0) return;
+
+    const route = ROUTES[this.deliveryRoute];
+    this.deliveryGlow.fillStyle(route.color, remaining * 0.4);
+    this.deliveryGlow.fillRoundedRect(748, route.y - 37, 166, 74, 9);
+    this.deliveryNotice.style.opacity = String(remaining);
+    this.deliveryNotice.style.transform = `translateY(${-12 - (1 - remaining) * 24}px)`;
+  }
+
+  private clearEffects(): void {
+    this.deliveryUntil = 0;
+    this.phaseNoticeUntil = 0;
+    this.deliveryNotice.hidden = true;
+    this.phaseNotice.hidden = true;
+    this.deliveryGlow.clear();
   }
 
   private updatePhaseLabel(): void {

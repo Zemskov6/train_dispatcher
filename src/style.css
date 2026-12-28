@@ -219,3 +219,58 @@ kbd {
     display: none;
   }
 }
+
+/* Практика 3 */
+#route-status,
+#start-hint {
+  margin: 12px 0;
+  color: #b6c8c9;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+#route-status {
+  min-height: 3em;
+}
+
+#phase-notice {
+  position: absolute;
+  top: 6%;
+  left: 3%;
+  max-width: 90%;
+  padding: 8px 12px;
+  border: 1px solid #ffc475;
+  border-radius: 8px;
+  background: #142229f5;
+  color: #ffc475;
+  font-size: clamp(13px, 2.4vw, 22px);
+  font-weight: 750;
+  pointer-events: none;
+}
+
+#phase-notice small {
+  font-size: 0.75em;
+  font-weight: 400;
+}
+
+#delivery-notice {
+  position: absolute;
+  right: 7%;
+  font-size: clamp(18px, 3vw, 30px);
+  font-weight: 800;
+  pointer-events: none;
+  text-shadow: 0 2px 6px #101c23;
+}
+
+#pause-indicator {
+  z-index: 1;
+}
+
+#shift-summary {
+  margin: 16px 0 0;
+  padding: 14px;
+  border: 1px solid #ffc475;
+  border-radius: 9px;
+  color: #ffc475;
+  font-weight: 650;
+}
