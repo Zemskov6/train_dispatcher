@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#12161A" />
+    <meta name="theme-color" content="#111D27" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Roboto+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <title>Ночная диспетчерская</title>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <title>Ночной экспресс — Ночная диспетчерская</title>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">
       (function(m,e,t,r,i,k,a){
@@ -27,64 +27,60 @@
       <section class="station" aria-labelledby="game-title">
         <header class="station-header">
           <div class="station-title">
-            <p class="eyebrow">Пост ЭЦ / Станция «Ночная»</p>
-            <h1 id="game-title">Ночная диспетчерская</h1>
+            <p class="eyebrow"><span class="station-mark" aria-hidden="true">НЭ</span> Ночная диспетчерская / станция «Ночная»</p>
+            <h1 id="game-title">Ночной экспресс<span class="title-dot" aria-hidden="true">.</span></h1>
           </div>
-          <dl class="stats">
-            <div><dt>До конца смены</dt><dd id="timer">04:00</dd></div>
-            <div><dt>Счёт</dt><dd id="score">00</dd></div>
-            <div><dt>Пропущено</dt><dd id="passed">00</dd></div>
-            <div><dt>Столкновения</dt><dd id="lives">00 / 03</dd></div>
-            <div><dt>Режим</dt><dd id="phase" role="status">ФАЗА 1</dd></div>
-          </dl>
+          <div class="clock-block"><p class="eyebrow">До конца смены</p><p id="timer" class="clock" role="timer" aria-label="До конца смены">04:00</p><span class="clock-caption">СМЕНА / 04 МИН</span></div>
         </header>
+        <div class="scoreboard" aria-label="Показатели смены">
+          <div class="score-block"><p class="eyebrow">Пропущено / счёт</p><p id="score">00</p></div>
+          <div class="phase-block"><div class="phase-head"><span id="phase" role="status">ФАЗА 1</span><span id="phase-progress-label">00 / 10</span></div><div id="phase-progress" class="phase-progress" role="progressbar" aria-label="Доставки до второй фазы" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"><div id="phase-progress-fill"></div></div><p id="phase-hint">До ускорения — 10 доставок</p></div>
+          <div class="errors-block"><p class="eyebrow">Столкновения</p><p id="lives">00 / 03</p><span class="small-note">Третье завершит смену</span></div>
+        </div>
         <div class="workspace">
           <section class="track-panel" aria-labelledby="track-heading">
             <div class="panel-head">
-              <h2 id="track-heading">Путевая схема</h2>
+              <div><h2 id="track-heading">Поезд на подходе</h2><output id="train-status" role="status">Поездов на подходе нет</output></div>
               <div class="legend" aria-label="Сигналы">
-                <span><i class="free"></i> Свободно</span>
-                <span><i class="attention"></i> Внимание</span>
-                <span><i class="occupied"></i> Занято</span>
+                <span><i class="free" aria-hidden="true"></i> Свободно</span>
+                <span><i class="occupied" aria-hidden="true"></i> Занято</span>
               </div>
             </div>
             <div class="playfield">
-              <div id="phase-notice" role="status" hidden>ФАЗА 2 <span>Ускоренный пропуск</span></div>
+              <div id="phase-notice" role="status" hidden>ФАЗА 2 <span>Темп выше. Выбирай маршрут заранее.</span></div>
               <div class="diagram">
                 <div id="game" role="img" aria-label="Схема станции с двумя приёмоотправочными путями и стрелкой номер 01"></div>
-                <div id="pause-indicator" role="status" hidden><span>ПАУЗА</span></div>
+                <div id="pause-indicator" role="status" hidden><strong>Пауза</strong><span>Смена ждёт. P / Esc — продолжить.</span></div>
               </div>
             </div>
             <div class="dispatch-line">
-              <output id="train-status">Поездов на подходе нет</output>
-              <output id="route-status">Стрелка № 01 · нормальное положение</output>
+              <output id="route-status">Маршрут фиксируется на стрелке</output>
+              <div class="switch-label">СТРЕЛКА С01 <output id="switch-state">Нормальное</output></div>
             </div>
           </section>
-          <aside class="journal" aria-labelledby="log-heading">
-            <div class="panel-head"><h2 id="log-heading">Журнал дежурного</h2><span>ММ:СС</span></div>
-            <ol id="event-log" role="log" aria-live="polite">
-              <li><time>00:00</time><span>Пульт готов к работе</span></li>
-            </ol>
-          </aside>
         </div>
         <div class="controls" role="group" aria-label="Переключение стрелки">
-          <div class="switch-label"><strong>СТРЕЛКА 01</strong><output id="switch-state">Нормальное</output></div>
           <button type="button" class="route upper" id="upper-route" aria-keyshortcuts="ArrowUp" aria-pressed="true" disabled>
-            <kbd aria-hidden="true">↑</kbd> Путь I · Нормальное
+            <kbd aria-hidden="true">↑</kbd><span>Путь I<small>Нормальное положение</small></span><span class="route-light" aria-hidden="true"></span>
           </button>
           <button type="button" class="route lower" id="lower-route" aria-keyshortcuts="ArrowDown" aria-pressed="false" disabled>
-            <kbd aria-hidden="true">↓</kbd> Путь II · Переведена
+            <kbd aria-hidden="true">↓</kbd><span>Путь II<small>Переведённое положение</small></span><span class="route-light" aria-hidden="true"></span>
           </button>
+          <button type="button" id="pause" aria-keyshortcuts="P Escape" title="P / Esc" hidden>Пауза · P / Esc</button>
         </div>
-        <p id="start-hint">Переведи стрелку на путь, указанный в номере маршрута поезда. Маршрут фиксируется на стрелке.</p>
+        <p id="start-hint"><strong>Один поезд. Два пути. Твоё решение.</strong> Выбери путь, указанный на поезде, до проезда стрелки. ↑ / ↓ или кнопки. Продержись 4 минуты; третье столкновение завершит смену.</p>
         <p id="shift-summary" role="status" hidden></p>
         <footer class="shift">
-          <p id="feedback" role="status">Смена 04:00 · предел 3 столкновения</p>
+          <p id="feedback" role="status">Пульт готов. Открой свою ночную смену.</p>
           <div class="shift-actions">
-            <button type="button" id="pause" aria-keyshortcuts="P Escape" title="P / Esc" hidden>Пауза</button>
-            <button type="button" id="start">Начать смену</button>
+            <button type="button" id="start">Начать смену</button><span class="start-arrow" aria-hidden="true">↗</span>
           </div>
         </footer>
+        <details class="journal">
+          <summary><span>Журнал дежурного</span><span class="journal-total">Пропущено за смену <b id="passed">00</b></span></summary>
+          <ol id="event-log" role="log" aria-live="polite"><li><time>00:00</time><span>Пульт готов к работе</span></li></ol>
+        </details>
+        <div class="station-footer"><span>ПОСТ ЭЦ / 01</span><span>↑ ↓ · маршруты &nbsp; P / Esc · пауза</span><span>НОЧНАЯ ЛИНИЯ</span></div>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

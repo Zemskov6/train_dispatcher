@@ -15,8 +15,10 @@ const GAME_RULES = {
 const PHASE_NOTICE_MS = 2400;
 const COLLISION_NOTICE_MS = 550;
 const LOG_LIMIT = 40;
-const SIGNAL_GREEN = 0x83c98e;
-const SIGNAL_RED = 0xdf706a;
+const SIGNAL_GREEN = 0x8cc8af;
+const SIGNAL_RED = 0xef9b8a;
+const ROUTE_COLOR = 0xc5aff0;
+const FIELD_COLOR = 0x172b37;
 
 const TRACK_Y = 250;
 const WAGON_START_X = 115;
@@ -52,6 +54,10 @@ export class GameScene extends Phaser.Scene {
   private readonly pauseButton = document.querySelector<HTMLButtonElement>('#pause')!;
   private readonly pauseIndicator = document.querySelector<HTMLElement>('#pause-indicator')!;
   private readonly phaseLabel = document.querySelector<HTMLElement>('#phase')!;
+  private readonly phaseProgress = document.querySelector<HTMLElement>('#phase-progress')!;
+  private readonly phaseProgressFill = document.querySelector<HTMLElement>('#phase-progress-fill')!;
+  private readonly phaseProgressLabel = document.querySelector<HTMLElement>('#phase-progress-label')!;
+  private readonly phaseHint = document.querySelector<HTMLElement>('#phase-hint')!;
   private readonly feedback = document.querySelector<HTMLElement>('#feedback')!;
 
   private readonly routeStatus = document.querySelector<HTMLElement>('#route-status')!;
@@ -70,6 +76,7 @@ export class GameScene extends Phaser.Scene {
   private wagonArt!: Phaser.GameObjects.Graphics;
   private wagonView!: Phaser.GameObjects.Container;
   private trainPlate!: Phaser.GameObjects.Text;
+  private trackLabels: Phaser.GameObjects.Text[] = [];
   private active = false;
   private paused = false;
   private phase: 1 | 2 = 1;
@@ -91,12 +98,12 @@ export class GameScene extends Phaser.Scene {
     this.signal = this.add.graphics();
     this.wagonArt = this.add.graphics();
     this.drawTrain();
-    this.trainPlate = this.add.text(0, -29, '', {
+    this.trainPlate = this.add.text(-15, -58, '', {
       fontFamily: 'IBM Plex Mono, monospace',
-      fontSize: '16px',
-      color: '#e0e7eb',
-      backgroundColor: '#171d22',
-      padding: { x: 5, y: 2 },
+      fontSize: '18px',
+      color: '#f0eafa',
+      backgroundColor: '#202e40',
+      padding: { x: 8, y: 4 },
     }).setOrigin(0.5, 1);
     this.wagonView = this.add.container(0, 0, [this.wagonArt, this.trainPlate]).setVisible(false);
 
@@ -204,15 +211,23 @@ export class GameScene extends Phaser.Scene {
     this.switchState.textContent = ROUTES[route].position;
 
     this.signal.clear();
-    this.signal.lineStyle(2, 0xe5bf68);
-    this.strokeBranch(this.signal, route, SWITCH_X, CURVE_END_X);
-    this.signal.fillStyle(0x12161a).fillRect(SWITCH_X - 4, TRACK_Y - 4, 8, 8);
-    this.signal.lineStyle(1, 0xe5bf68).strokeRect(SWITCH_X - 4, TRACK_Y - 4, 8, 8);
+    this.signal.lineStyle(2, ROUTE_COLOR, 0.8);
+    this.signal.lineBetween(38, TRACK_Y, SWITCH_X, TRACK_Y);
+    this.strokeBranch(this.signal, route, SWITCH_X, 930);
+    this.signal.lineStyle(3, ROUTE_COLOR);
+    this.signal.lineBetween(SWITCH_X - 15, TRACK_Y + (route === 0 ? -5 : 5), SWITCH_X + 19, this.branchY(SWITCH_X + 19, route));
+    this.signal.fillStyle(0x49606c).fillRoundedRect(SWITCH_X - 10, TRACK_Y + 23, 24, 11, 2);
+    this.signal.lineStyle(1, 0x9cafba).lineBetween(SWITCH_X + 2, TRACK_Y + 6, SWITCH_X + 2, TRACK_Y + 23);
+    this.signal.fillStyle(ROUTE_COLOR).fillRect(SWITCH_X - 5, TRACK_Y + 26, 6, 4);
 
     for (const index of [0, 1] as const) {
       const { y } = ROUTES[index];
       const occupied = this.wagon !== null && index !== this.wagon.destination;
-      this.signal.fillStyle(occupied ? SIGNAL_RED : SIGNAL_GREEN).fillCircle(854, y - 28, 4);
+      const color = occupied ? SIGNAL_RED : SIGNAL_GREEN;
+      this.signal.fillStyle(color, 0.08).fillCircle(854, y - 30, 13);
+      this.signal.fillStyle(occupied ? SIGNAL_RED : 0x344c56).fillCircle(854, y - 35, 3);
+      this.signal.fillStyle(occupied ? 0x344c56 : SIGNAL_GREEN).fillCircle(854, y - 26, 3);
+      this.trackLabels[index].setText(occupied ? 'ЗАНЯТО' : 'СВОБОДНО').setColor(occupied ? '#ef9b8a' : '#8cc8af');
       if (occupied) this.drawStandingWagon(y);
     }
   }
@@ -347,6 +362,12 @@ export class GameScene extends Phaser.Scene {
     this.passedLabel.textContent = score;
     this.livesLabel.textContent = `${String(this.mistakes).padStart(2, '0')} / ${String(GAME_RULES.maxMistakes).padStart(2, '0')}`;
     this.livesLabel.toggleAttribute('data-has-errors', this.mistakes > 0);
+    const progress = Math.min(this.score, GAME_RULES.phaseTwoScore);
+    this.phaseProgressFill.style.width = `${progress / GAME_RULES.phaseTwoScore * 100}%`;
+    this.phaseProgress.setAttribute('aria-valuenow', String(progress));
+    this.phaseProgress.setAttribute('aria-valuemax', String(GAME_RULES.phaseTwoScore));
+    this.phaseProgressLabel.textContent = `${String(progress).padStart(2, '0')} / ${GAME_RULES.phaseTwoScore}`;
+    this.phaseHint.textContent = this.phase === 2 ? 'Ускоренный пропуск · скорость ×1,8' : `До ускорения осталось: ${GAME_RULES.phaseTwoScore - progress}`;
   }
 
   private updateClock(): void {
@@ -379,77 +400,168 @@ export class GameScene extends Phaser.Scene {
 
   private drawTrain(): void {
     const train = this.wagonArt;
-    // Вагоны и кабина в боковой проекции. Передний край кабины — точка контакта.
-    train.fillStyle(0x53646f).fillRect(-69, -11, 61, 20);
-    train.fillStyle(0x788993).fillRect(-66, -13, 55, 2);
-    train.lineStyle(1, 0x94a2aa).strokeRect(-69, -11, 61, 20);
-    train.lineBetween(-55, -10, -55, 7).lineBetween(-23, -10, -23, 7);
-    train.fillStyle(0x9ba9ad).fillRect(-7, 3, 10, 4);
-    train.fillStyle(0x76848d).fillRect(2, -15, 55, 24);
-    train.fillStyle(0xb6645e).fillRect(2, -7, 55, 13);
-    train.fillStyle(0xa6b2b9).fillRect(9, -18, 38, 3);
-    train.fillStyle(0x202c34).fillRect(40, -13, 13, 7);
-    train.fillStyle(0x394751).fillRect(8, -11, 9, 3);
-    train.fillRect(22, -11, 9, 3);
-    train.fillStyle(0xf4dfa3).fillRect(55, -3, 3, 3);
-    train.lineStyle(1, 0xb5c0c6).strokeRect(2, -15, 55, 24);
-    train.fillStyle(0x27323b);
-    for (const x of [-60, -53, -24, -17, 10, 17, 42, 49]) train.fillCircle(x, 10, 3);
+    // Красно-серебристая электричка по референсу, кабиной по направлению движения.
+    // Габарит носа +58 сохранён: графика не сдвигает прежнюю точку контакта.
+    train.fillStyle(0x080f16, 0.3).fillEllipse(-17, 15, 157, 17);
+    train.fillStyle(0xffdfa0, 0.035).fillTriangle(57, -8, 118, 7, 57, 8);
+    train.fillStyle(0x202c34).fillRect(-93, -3, 144, 13);
+    for (const x of [-74, -63, 24, 35]) {
+      train.fillStyle(0x111b23).fillCircle(x, 10, 5);
+      train.lineStyle(1, 0x71818b).strokeCircle(x, 10, 4);
+      train.fillStyle(0x9ca7ac).fillCircle(x, 10, 1.4);
+    }
+    train.fillStyle(0x4c5a64).fillRect(-83, 3, 32, 5).fillRect(14, 3, 32, 5);
+    train.fillStyle(0x293941).fillRect(-43, 4, 22, 8).fillRect(-17, 4, 16, 7);
+    train.lineStyle(1, 0x75808a).lineBetween(-41, 5, -41, 11).lineBetween(-27, 5, -27, 11);
+    // Silver body with the red cab, doors and sweeping livery of the supplied train.
+    train.fillStyle(0xb9c0c6).fillRoundedRect(-94, -29, 137, 31, 3);
+    train.fillStyle(0xd0d5d9).fillRect(-89, -25, 117, 3);
+    train.fillStyle(0x78838c).fillRect(-94, -2, 143, 4);
+    train.fillStyle(0xd83e3f).fillRect(-94, -28, 17, 30).fillRect(7, -28, 12, 31);
+    train.fillStyle(0xc93538);
+    train.beginPath();
+    train.moveTo(20, -29); train.lineTo(45, -29); train.lineTo(58, -10);
+    train.lineTo(54, 2); train.lineTo(15, 2); train.lineTo(15, -3);
+    train.lineTo(25, -9); train.closePath(); train.fillPath();
+    train.fillStyle(0xeb4944).fillRect(-94, -28, 136, 3);
+    train.fillStyle(0x414c56).fillRoundedRect(-91, -34, 131, 7, 3);
+    train.lineStyle(1, 0xa2adb5).lineBetween(-88, -34, 36, -34);
+    // Windows, double doors and the cab windshield.
+    for (const x of [-72, -52, -32, -12]) {
+      train.fillStyle(0x202c36).fillRoundedRect(x, -22, 15, 17, 3);
+      train.fillStyle(0x485a6b).fillRect(x + 2, -20, 11, 6);
+      train.fillStyle(0x65788b, 0.6).fillRect(x + 2, -12, 11, 4);
+      train.lineStyle(1, 0x26343e).lineBetween(x + 1, -13, x + 14, -13);
+    }
+    for (const x of [-91, -84, 9, 14]) {
+      train.fillStyle(0x26333d).fillRoundedRect(x, -22, 3, 12, 1);
+    }
+    train.lineStyle(0.7, 0x991d2b).lineBetween(-83, -26, -83, 1).lineBetween(13, -26, 13, 1);
+    train.fillStyle(0x263744).fillRoundedRect(28, -24, 11, 13, 2);
+    train.fillStyle(0x7890a0).fillRect(30, -22, 7, 4);
+    train.fillStyle(0x233440);
+    train.beginPath();
+    train.moveTo(42, -26); train.lineTo(46, -25); train.lineTo(54, -13); train.lineTo(44, -13);
+    train.closePath(); train.fillPath();
+    train.lineStyle(1, 0xa9bbc8).lineBetween(43, -24, 51, -14);
+    train.fillStyle(0x2d353d).fillRect(46, -8, 11, 5);
+    train.fillStyle(0xf6d8a2).fillRect(54, -10, 3, 2);
+    train.fillStyle(0xeb8b47).fillTriangle(45, 3, 55, 3, 50, 9);
+    train.lineStyle(2, 0x73818b).lineBetween(54, 4, 58, 4);
+    // Roof-mounted electrical equipment and a folded pantograph.
+    train.fillStyle(0x6d7b85).fillRoundedRect(-77, -40, 29, 6, 1);
+    train.fillStyle(0x9daab3).fillRect(-73, -42, 18, 3);
+    train.fillStyle(0x6c7881).fillRect(7, -39, 20, 5);
+    train.lineStyle(1, 0x1e2a35);
+    train.lineBetween(-32, -35, -22, -46).lineBetween(-22, -46, -9, -35);
+    train.lineStyle(1, 0xb5b7ad).lineBetween(-28, -46, -15, -46);
+    train.lineStyle(0.7, 0x87959e).lineBetween(-28, -35, -16, -43);
+    train.lineStyle(0.6, 0xe2e4e6, 0.7).lineBetween(-93, -1, 44, -1);
   }
 
   private drawStandingWagon(y: number): void {
+    const g = this.signal;
     const x = WAGON_END_X + 58;
-    this.signal.fillStyle(0x34282a).fillRect(x, y - 10, 47, 19);
-    this.signal.lineStyle(1, SIGNAL_RED).strokeRect(x, y - 10, 47, 19);
-    for (let offset = 8; offset < 43; offset += 8) {
-      this.signal.lineBetween(x + offset, y - 8, x + offset, y + 7);
+    g.fillStyle(0x0d1b25, 0.5).fillEllipse(x + 25, y + 13, 55, 12);
+    g.fillStyle(0x6d6563).fillRoundedRect(x, y - 18, 47, 26, 2);
+    g.fillStyle(0x8c8077).fillRect(x + 2, y - 18, 43, 3);
+    g.lineStyle(1, 0x394550).strokeRect(x, y - 18, 47, 26);
+    for (let offset = 7; offset < 44; offset += 7) g.lineBetween(x + offset, y - 14, x + offset, y + 5);
+    g.fillStyle(0x1d2c37).fillRect(x - 2, y + 7, 51, 4);
+    for (const offset of [7, 14, 33, 40]) g.fillCircle(x + offset, y + 12, 3);
+    g.fillStyle(SIGNAL_RED).fillRect(x + 1, y - 6, 3, 3);
+  }
+
+  private drawStationLamp(board: Phaser.GameObjects.Graphics, x: number, y: number): void {
+    for (let radius = 42; radius > 4; radius -= 8) {
+      board.fillStyle(0xffdc90, 0.015).fillCircle(x + 8, y + 15, radius);
     }
-    this.signal.fillStyle(SIGNAL_RED).fillRect(x + 2, y + 10, 8, 3).fillRect(x + 36, y + 10, 8, 3);
+    board.lineStyle(2, 0x667987).lineBetween(x, y + 14, x, y - 22);
+    board.lineBetween(x, y - 22, x + 12, y - 22);
+    board.fillStyle(0xffdc90).fillRoundedRect(x + 7, y - 24, 12, 4, 1);
+    board.fillStyle(0x324855).fillRect(x - 3, y + 13, 6, 3);
   }
 
   private drawBoard(): void {
     const board = this.add.graphics();
-    board.fillStyle(0x12161a).fillRect(0, 0, 960, 500);
-    board.lineStyle(1, 0x252f37);
-    for (let x = 0; x <= 960; x += 24) board.lineBetween(x, 0, x, 500);
-    for (let y = 0; y <= 500; y += 24) board.lineBetween(0, y, 960, y);
+    board.fillStyle(FIELD_COLOR).fillRect(0, 0, 960, 500);
+    // Fixed decorative pattern: it must not consume the route generator's random values.
+    board.fillStyle(0x213b43, 0.7).fillEllipse(179, 420, 395, 100);
+    board.fillStyle(0x213944, 0.7).fillEllipse(857, 279, 260, 100);
+    board.lineStyle(12, 0x34464b, 0.35);
+    board.beginPath(); board.moveTo(0, 474); board.lineTo(175, 438); board.lineTo(327, 454); board.lineTo(403, 499); board.strokePath();
+    board.lineStyle(1, 0x61817d, 0.12);
+    for (let i = 0; i < 160; i++) {
+      const x = (i * 73 + 19) % 960;
+      const y = (i * 47 + 13) % 500;
+      if (Math.abs(y - TRACK_Y) < 33 || Math.abs(y - ROUTES[0].y) < 34 || Math.abs(y - ROUTES[1].y) < 34) continue;
+      board.lineBetween(x, y, x + 3, y - 3);
+    }
+    const small = { fontFamily: 'IBM Plex Mono, monospace', color: '#91a9b5', fontSize: '12px' };
+    const label = { ...small, color: '#dce7ed', fontSize: '18px' };
+    this.add.text(30, 25, 'ЗАПАДНЫЙ ПОДХОД →', small);
+    this.add.text(930, 25, 'СТ. НОЧНАЯ / ПОСТ 01', small).setOrigin(1, 0);
 
-    const small = { fontFamily: 'IBM Plex Mono, monospace', color: '#91a4b0', fontSize: '13px' };
-    const label = { ...small, color: '#d8e2e8', fontSize: '19px' };
-    board.lineStyle(1, 0x51616c);
-    board.lineBetween(38, 49, 923, 49);
-    board.lineBetween(38, 451, 923, 451);
-    this.add.text(38, 23, 'ЗАПАДНЫЙ ПОДХОД', small);
-    this.add.text(923, 23, 'ПРИЁМО-ОТПРАВОЧНЫЕ ПУТИ', small).setOrigin(1, 0);
-    for (let mark = 0; mark <= 5; mark++) {
-      const x = 38 + mark * 177;
-      board.lineBetween(x, 451, x, 461);
-      this.add.text(x, 468, `ПК ${mark}`, small).setOrigin(mark / 5, 0);
+    // Platform, station building, glowing windows and roof equipment.
+    board.fillStyle(0x0d1f29, 0.5).fillRect(681, 60, 154, 34);
+    board.fillStyle(0x657b82).fillRect(677, 54, 148, 29);
+    board.fillStyle(0x405a68).fillRoundedRect(671, 45, 160, 15, 2);
+    board.lineStyle(1, 0x82929a, 0.45);
+    for (let x = 682; x < 824; x += 16) board.lineBetween(x, 48, x, 58);
+    board.fillStyle(0xdcc991);
+    for (let x = 686; x < 816; x += 23) board.fillRect(x, 65, 12, 10);
+    board.fillStyle(0x2c4553).fillRect(747, 63, 14, 20);
+    board.fillStyle(0x526974).fillRoundedRect(649, 102, 188, 10, 1);
+    board.lineStyle(1, 0xcbbf96, 0.7).lineBetween(649, 111, 837, 111);
+    this.drawStationLamp(board, 841, 84);
+    this.drawStationLamp(board, 704, 432);
+    this.add.text(657, 84, 'НОЧНАЯ', { ...small, fontSize: '10px', color: '#c4c6b8' });
+    // Low equipment hut and service cabinets outside the decision area.
+    board.fillStyle(0x263e4c).fillRect(423, 353, 48, 29);
+    board.fillStyle(0x3e5966).fillRect(419, 347, 56, 10);
+    board.fillStyle(0xb9bb91).fillRect(451, 361, 10, 11);
+    this.add.text(422, 390, 'ПОСТ ЭЦ', { ...small, fontSize: '10px' });
+    board.fillStyle(0x4b616c).fillRect(825, 450, 27, 16);
+    board.lineStyle(1, 0x718590).strokeRect(825, 450, 27, 16);
+    board.lineBetween(839, 450, 839, 466);
+    for (const [x, y, radius] of [[58, 407, 17], [93, 433, 24], [131, 418, 18], [242, 94, 14]]) {
+      board.fillStyle(0x0c2029, 0.35).fillEllipse(x + 6, y + 7, radius * 2.2, radius * 1.3);
+      board.fillStyle(0x294a43).fillCircle(x, y, radius);
+      board.fillStyle(0x35584a, 0.7).fillCircle(x - 5, y - 5, radius * 0.65);
     }
 
-    board.fillStyle(0x41515d);
-    for (let x = 41; x < SWITCH_X; x += 12) board.fillRect(x, TRACK_Y - 9, 1, 18);
-    board.lineStyle(1, 0x8c9da7);
-    for (const offset of [-5, 5]) board.lineBetween(38, TRACK_Y + offset, SWITCH_X, TRACK_Y + offset);
-
-    this.add.text(38, TRACK_Y - 57, 'ВХОДНОЙ СИГНАЛ Н', label);
-    board.lineStyle(1, 0x51616c).lineBetween(38, TRACK_Y - 25, 115, TRACK_Y - 25);
-    board.fillStyle(0xe5bf68).fillRect(38, TRACK_Y - 31, 5, 5);
-    this.add.text(SWITCH_X - 4, TRACK_Y + 18, 'С01', label).setOrigin(0.5, 0);
-    board.lineBetween(SWITCH_X, TRACK_Y + 7, SWITCH_X, TRACK_Y + 15);
-
+    // Ballast, sleepers and paired steel rails. Geometry remains identical to the original.
+    board.lineStyle(25, 0x354b53).lineBetween(38, TRACK_Y, SWITCH_X, TRACK_Y);
+    for (const route of [0, 1] as const) this.strokeBranch(board, route, SWITCH_X, 930);
+    board.lineStyle(3, 0x60706c);
+    for (let x = 42; x < SWITCH_X; x += 12) board.lineBetween(x, TRACK_Y - 10, x, TRACK_Y + 10);
     for (const route of [0, 1] as const) {
-      const { name, code, y } = ROUTES[route];
-      board.lineStyle(1, 0x394750).strokeRect(715, y - 49, 222, 81);
-      board.fillStyle(0x41515d);
-      for (let x = SWITCH_X; x < 930; x += 12) board.fillRect(x, this.branchY(x, route) - 9, 1, 18);
-      board.lineStyle(1, 0x8c9da7);
-      for (const offset of [-5, 5]) this.strokeBranch(board, route, SWITCH_X, 930, offset);
-      board.lineBetween(930, y - 9, 930, y + 9);
-      board.lineStyle(1, 0x51616c).strokeRect(845, y - 35, 18, 14);
-      this.add.text(727, y - 39, name.toUpperCase(), label);
-      this.add.text(872, y - 36, `Ч${code}`, small);
-      this.add.text(725, y + 12, route === 0 ? 'ПРИЁМ / ГЛАВНЫЙ' : 'ПРИЁМ / БОКОВОЙ', small);
+      for (let x = SWITCH_X; x < 930; x += 12) {
+        const y = this.branchY(x, route);
+        const slope = (this.branchY(x + 1, route) - this.branchY(x - 1, route)) / 2;
+        const normal = Math.sqrt(1 + slope * slope);
+        const dx = -slope / normal * 10;
+        const dy = 1 / normal * 10;
+        board.lineBetween(x - dx, y - dy, x + dx, y + dy);
+      }
     }
+    for (const offset of [-5, 5]) {
+      board.lineStyle(3, 0x152c38).lineBetween(38, TRACK_Y + offset, SWITCH_X, TRACK_Y + offset);
+      for (const route of [0, 1] as const) this.strokeBranch(board, route, SWITCH_X, 930, offset);
+      board.lineStyle(1, 0xa5b8c2).lineBetween(38, TRACK_Y + offset, SWITCH_X, TRACK_Y + offset);
+      for (const route of [0, 1] as const) this.strokeBranch(board, route, SWITCH_X, 930, offset);
+    }
+    this.add.text(SWITCH_X + 2, TRACK_Y + 42, 'С01', label).setOrigin(0.5, 0);
+    for (const route of [0, 1] as const) {
+      const { name, y } = ROUTES[route];
+      board.lineStyle(2, 0x627783).lineBetween(854, y - 15, 854, y - 21);
+      board.fillStyle(0x11232e).fillRoundedRect(848, y - 42, 12, 23, 5);
+      board.lineStyle(3, 0x596f7d).lineBetween(931, y - 11, 931, y + 11);
+      board.lineStyle(2, 0xc98579).lineBetween(925, y - 10, 937, y - 10);
+      this.add.text(930, y - 61, name.toUpperCase(), label).setOrigin(1, 0);
+      this.trackLabels[route] = this.add.text(930, y + 27, 'СВОБОДНО', { ...small, color: '#8cc8af' }).setOrigin(1, 0);
+    }
+    this.add.text(30, 470, 'ПК 0 / ВХОД', { ...small, fontSize: '10px' });
+    this.add.text(930, 470, 'ПРИЁМО-ОТПРАВОЧНЫЕ ПУТИ', { ...small, fontSize: '10px' }).setOrigin(1, 0);
   }
 }
