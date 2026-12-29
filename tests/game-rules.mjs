@@ -67,7 +67,44 @@ try {
   scene.instructions.open = false;
   scene.showInstructions(false);
   assert.equal(scene.resumeAfterHelp, false, 'Help opened on pause must preserve pause');
-  console.log('PASS: pause, keyboard routes, route lock, timer boundary, late spawn and help state');
+  let acceptMap, cancelMap;
+  context.showMapPicker = (accept, cancel) => { acceptMap = accept; cancelMap = cancel; };
+  scene.paused = false;
+  scene.chooseMap();
+  assert.equal(scene.paused, true, 'Map selection must freeze an active shift');
+  scene.update(0, 1000);
+  assert.equal(scene.elapsed, 12345);
+  cancelMap();
+  assert.equal(scene.paused, false, 'Cancel must resume a previously running shift');
+  scene.paused = true;
+  scene.chooseMap();
+  cancelMap();
+  assert.equal(scene.paused, true, 'Cancel must keep a previously paused shift paused');
+  scene.instructions.open = false;
+  scene.chooseMap();
+  acceptMap();
+  assert.equal(scene.instructions.open, true, 'A selected map must lead to instructions');
+  assert.equal(scene.pendingStart, true, 'A selected map must prepare a new shift');
+
+  const maps = vm.createContext({ raw: readFileSync('src/maps/geography.json', 'utf8') });
+  const cities = readFileSync(join(output, 'src/maps/cities.js'), 'utf8').replaceAll('export ', '');
+  const geo = readFileSync(join(output, 'src/maps/geography.js'), 'utf8')
+    .replace(/^import .*;\r?\n/gm, '').replaceAll('export ', '');
+  vm.runInContext(`${cities}\n${geo}\nglobalThis.cities = CITIES; globalThis.project = projection`, maps);
+  assert.equal(Object.keys(maps.cities).length, 3);
+  for (const city of Object.values(maps.cities)) {
+    assert.equal(city.stations.length, 3);
+    const locations = city.stations.map(s => [s.lon, s.lat]);
+    const project = maps.project(locations, 760, 400);
+    for (const location of locations) {
+      const [x, y] = project(location);
+      assert.ok(Number.isFinite(x) && x >= 36 - 1e-6 && x <= 724 + 1e-6);
+      assert.ok(Number.isFinite(y) && y >= 36 - 1e-6 && y <= 364 + 1e-6);
+    }
+    const north = [...locations[0]]; north[1] += .01;
+    assert.ok(project(north)[1] < project(locations[0])[1], 'North must stay up');
+  }
+  console.log('PASS: pause, keyboard routes, route lock, timer boundary, late spawn, help, map cancellation and geographic projection');
 } finally {
   rmSync(output, { recursive: true, force: true });
 }

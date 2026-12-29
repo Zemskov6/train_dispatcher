@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { track } from '../analytics';
+import { showMapPicker, updateLocation } from '../maps/mapPicker';
 
 const GAME_RULES = {
   shiftMs: 240_000,
@@ -15,10 +16,10 @@ const GAME_RULES = {
 const PHASE_NOTICE_MS = 2400;
 const COLLISION_NOTICE_MS = 550;
 const LOG_LIMIT = 40;
-const SIGNAL_GREEN = 0x75dfb5;
-const SIGNAL_RED = 0xf28a75;
-const ROUTE_COLOR = 0x75dfb5;
-const FIELD_COLOR = 0x0e1e1b;
+const SIGNAL_GREEN = 0x146b49;
+const SIGNAL_RED = 0xb3261e;
+const ROUTE_COLOR = 0x1a54c8;
+const FIELD_COLOR = 0xe6eaed;
 
 const TRACK_Y = 170;
 const WAGON_START_X = 115;
@@ -98,15 +99,16 @@ export class GameScene extends Phaser.Scene {
     this.wagonArt = this.add.graphics();
     this.drawTrain();
     this.trainPlate = this.add.text(0, -38, '', {
-      fontFamily: 'Manrope, sans-serif',
+      fontFamily: 'monospace',
       fontSize: '20px',
-      color: '#d4e7df',
+      color: '#12202c',
     }).setOrigin(0.5, 1);
     this.wagonView = this.add.container(0, 0, [this.wagonArt, this.trainPlate]).setVisible(false);
 
     const events = new AbortController();
     const options = { signal: events.signal };
     this.startButton.addEventListener('click', () => this.showInstructions(true), options);
+    document.querySelector('#choose-map')!.addEventListener('click', () => this.chooseMap(), options);
     document.querySelector('#help')!.addEventListener('click', () => this.showInstructions(false), options);
     this.instructions.addEventListener('cancel', (event) => {
       if (this.pendingStart) event.preventDefault();
@@ -118,7 +120,7 @@ export class GameScene extends Phaser.Scene {
     }, options);
     this.pauseButton.addEventListener('click', () => this.togglePause(), options);
     document.addEventListener('keydown', (event) => {
-      if (this.instructions.open || !this.active || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (this.instructions.open || document.querySelector<HTMLDialogElement>('#map-picker')!.open || !this.active || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
         this.selectRoute(event.key === 'ArrowUp' ? 0 : 1);
@@ -134,7 +136,16 @@ export class GameScene extends Phaser.Scene {
     this.syncShiftControls();
     this.updateClock();
     this.drawSelectedRoute();
-    this.showInstructions(true);
+    updateLocation();
+    this.chooseMap();
+  }
+
+  private chooseMap(): void {
+    const resume = this.active && !this.paused;
+    if (resume) this.togglePause();
+    showMapPicker(() => this.showInstructions(true), () => {
+      if (resume) this.togglePause();
+    });
   }
 
   private showInstructions(start: boolean): void {
@@ -238,7 +249,7 @@ export class GameScene extends Phaser.Scene {
       const occupied = this.wagon !== null && index !== this.wagon.destination;
       this.signal.fillStyle(occupied ? SIGNAL_RED : SIGNAL_GREEN).fillCircle(916, y, 8);
       this.trackLabels[index].setText(occupied ? 'ЗАНЯТО' : 'СВОБОДНО')
-        .setColor(occupied ? '#f28a75' : '#75dfb5');
+        .setColor(occupied ? '#b3261e' : '#146b49');
       if (occupied) this.drawStandingWagon(y);
     }
   }
@@ -410,28 +421,38 @@ export class GameScene extends Phaser.Scene {
 
   private drawTrain(): void {
     const train = this.wagonArt;
-    train.fillStyle(SIGNAL_GREEN).fillRoundedRect(-42, -15, 84, 30, 3);
-    train.fillStyle(FIELD_COLOR).fillRoundedRect(19, -9, 16, 11, 1);
-    train.fillStyle(0xd4e7df).fillCircle(-26, 17, 4.5).fillCircle(26, 17, 4.5);
+    train.fillStyle(0x17293a).fillRoundedRect(-42, -15, 84, 30, 3);
+    train.lineStyle(2, ROUTE_COLOR).strokeRoundedRect(-42, -15, 84, 30, 3);
+    train.fillStyle(ROUTE_COLOR).fillRect(34, -12, 6, 24);
+    train.fillStyle(0xc5dbe7).fillRoundedRect(19, -9, 16, 11, 1);
+    train.fillStyle(0x57666f).fillCircle(-26, 17, 4.5).fillCircle(26, 17, 4.5);
   }
 
   private drawStandingWagon(y: number): void {
-    this.signal.fillStyle(0x192f28).fillRect(842, y - 13, 48, 26);
+    this.signal.fillStyle(0xf0e2c8).fillRect(842, y - 13, 48, 26);
     this.signal.lineStyle(3, SIGNAL_RED).strokeRect(842, y - 13, 48, 26);
   }
 
   private drawBoard(): void {
     const board = this.add.graphics();
     board.fillStyle(FIELD_COLOR).fillRect(0, 0, 960, 350);
-    board.lineStyle(4.5, 0x355c50);
+    for (let x = 0; x <= 960; x += 20) {
+      board.lineStyle(1, 0xbfcbd4, x % 100 ? .25 : .55).lineBetween(x, 0, x, 350);
+    }
+    for (let y = 0; y <= 350; y += 20) {
+      board.lineStyle(1, 0xbfcbd4, y % 100 ? .25 : .55).lineBetween(0, y, 960, y);
+    }
+    board.fillStyle(0xd5dde3).fillRoundedRect(647, 38, 245, 20, 3).fillRoundedRect(647, 287, 245, 20, 3);
+    board.lineStyle(6, 0x1d3346);
+    board.lineBetween(48, TRACK_Y, SWITCH_X, TRACK_Y);
     for (const route of [0, 1] as const) this.strokeBranch(board, route, SWITCH_X, 888);
-    const label = { fontFamily: 'Manrope, sans-serif', color: '#d4e7df', fontSize: '19px' };
-    this.add.text(SWITCH_X, TRACK_Y + 28, 'С01', { ...label, color: '#9ab9ac', fontSize: '17px' }).setOrigin(0.5, 0);
+    const label = { fontFamily: 'monospace', color: '#12202c', fontSize: '19px' };
+    this.add.text(SWITCH_X, TRACK_Y + 28, 'С01', { ...label, color: '#57666f', fontSize: '17px' }).setOrigin(0.5, 0);
     for (const route of [0, 1] as const) {
       const { name, y } = ROUTES[route];
       this.add.text(888, y - 44, name.toUpperCase(), label).setOrigin(1, 0);
       this.trackLabels[route] = this.add.text(888, y + 31, 'СВОБОДНО', {
-        ...label, fontSize: '16px', color: '#75dfb5',
+        ...label, fontSize: '16px', color: '#146b49',
       }).setOrigin(1, 0);
     }
   }

@@ -7,7 +7,7 @@ export function createGame(parent: string): Phaser.Game {
     parent,
     width: 960,
     height: 350,
-    backgroundColor: '#0e1e1b',
+    backgroundColor: '#e6eaed',
     scene: [GameScene],
     scale: {
       mode: Phaser.Scale.FIT,
