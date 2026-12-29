@@ -516,7 +516,9 @@ export class GameScene extends Phaser.Scene {
     this.board = this.add.container(0, 0);
     const board = this.add.graphics();
     this.board.add(board);
-    // A geographic map is rendered beneath the transparent game canvas.
+    // Dispatch-board frame follows the restrained schematic in the supplied design.
+    board.fillStyle(0xf4f7f8, .78).fillRoundedRect(28, 38, 904, 494, 8);
+    board.lineStyle(1, 0xbfcbd4, .9).strokeRoundedRect(28, 38, 904, 494, 8);
     // White outlines keep the playable tracks distinct from the mapped railway.
     board.lineStyle(10, 0xf4f7f8, .88);
     for (const y of this.yard.lanes) board.lineBetween(48, y, 888, y);
@@ -531,13 +533,18 @@ export class GameScene extends Phaser.Scene {
     }
     // Platform strips and track labels follow each station's lane layout.
     this.yard.lanes.forEach((y, i) => {
-      board.fillStyle(0xd0d9df).fillRoundedRect(730, y + 9, 155, 12, 3);
+      // Each destination has a restrained station platform and readable label.
+      board.fillStyle(0xdbe3e8, .96).fillRoundedRect(748, y + 11, 132, 18, 3);
+      board.lineStyle(1, 0xaebdc7, .95).strokeRoundedRect(748, y + 11, 132, 18, 3);
+      board.lineStyle(2, 0xf4f7f8, .95).lineBetween(758, y + 14, 870, y + 14);
       // Sleepers sit below two parallel rails.
       board.lineStyle(2, 0x718594, .8);
       for (let x = 48; x <= 888; x += 12) board.lineBetween(x, y - 7, x, y + 7);
       board.lineStyle(2.5, 0x1d3346).lineBetween(48, y - 3, 888, y - 3);
       board.lineBetween(48, y + 3, 888, y + 3);
-      const label = this.add.text(890, y - 25, `П${i + 1}`, { fontFamily: 'monospace', resolution: 2, fontSize: '16px', color: '#12202c' }).setOrigin(1, 0);
+      const label = this.add.text(746, y - 28, `ПУТЬ ${String(i + 1).padStart(2, '0')}`, {
+        fontFamily: 'monospace', resolution: 2, fontSize: '12px', color: '#37474f', letterSpacing: 1.5,
+      }).setOrigin(0, 0);
       this.board.add(label);
     });
     this.yard.switches.forEach((sw, i) => {

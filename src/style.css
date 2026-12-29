@@ -162,3 +162,23 @@ dialog::backdrop,#instructions::backdrop { background:#12202c8c; backdrop-filter
   .scoreboard { grid-template-columns:55px minmax(0,1fr) auto; }
   .scoreboard .errors-block { grid-column:auto; border:0; padding:0; }
 }
+
+/* Dispatch field visual language follows the supplied schematic reference. */
+.track-panel { background:#e6eaed; border:1px solid #bfcbd4; border-radius:8px; overflow:hidden; }
+.field-hud .approach,.field-hud .switch-label,.field-message p,.map-credit {
+  background:#f4f7f8f2; border-color:#bfcbd4; border-radius:4px;
+  box-shadow:0 1px 2px #12202c12;
+}
+.field-hud .approach { min-width:min(310px,55%); }
+.field-hud .approach .eyebrow,.field-hud .switch-label { font-family:var(--mono); letter-spacing:.08em; }
+.field-hud #train-status { color:#17293a; font-size:14px; letter-spacing:.015em; }
+.field-hud #route-status { color:#1a54c8; }
+.field-hud .switch-label { color:#57666f; }
+.field-hud #switch-state { color:#17293a; font-size:13px; font-weight:700; }
+#phase-notice { border-radius:4px; letter-spacing:.06em; box-shadow:0 4px 16px #12202c24; }
+#shift-summary { border-radius:5px; font-family:var(--mono); }
+@media (max-width:800px) {
+  .field-hud .approach { min-width:0; max-width:67%; }
+  .field-hud #train-status { font-size:11px; }
+  .field-hud #switch-state { font-size:10px; }
+}
