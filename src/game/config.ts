@@ -6,11 +6,12 @@ export function createGame(parent: string): Phaser.Game {
     type: Phaser.AUTO,
     parent,
     width: 960,
-    height: 500,
-    backgroundColor: '#172B37',
+    height: 350,
+    backgroundColor: '#0e1e1b',
     scene: [GameScene],
     scale: {
       mode: Phaser.Scale.FIT,
+      expandParent: false,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
   };
