@@ -62,6 +62,7 @@ export class GameScene extends Phaser.Scene {
   private collisionUntil = 0;
   private phaseNoticeUntil = 0;
   private trainCount = 0;
+  private feedbackTimeout = 0;
 
   private signal!: Phaser.GameObjects.Graphics;
   private wagonArt!: Phaser.GameObjects.Graphics;
@@ -88,7 +89,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     // Render at twice the logical size for crisp rails and labels on large screens.
-    this.cameras.main.setOrigin(0, 0).setZoom(2);
+    this.cameras.main.setOrigin(0, 0).setZoom(2).setScroll(0, -110);
     this.drawBoard();
     this.signal = this.add.graphics();
     this.wagonArt = this.add.graphics();
@@ -135,7 +136,7 @@ export class GameScene extends Phaser.Scene {
     }, options);
     const resize = new ResizeObserver(() => this.scale.refresh());
     resize.observe(document.querySelector('#game')!);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { events.abort(); resize.disconnect(); });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { events.abort(); resize.disconnect(); window.clearTimeout(this.feedbackTimeout); });
     this.syncShiftControls();
     this.updateClock();
     this.drawSelectedRoute();
@@ -419,6 +420,9 @@ export class GameScene extends Phaser.Scene {
   private setFeedback(text: string, tone = ''): void {
     this.feedback.textContent = text;
     this.feedback.dataset.tone = tone;
+    window.clearTimeout(this.feedbackTimeout);
+    this.feedback.dataset.visible = String(Boolean(text));
+    if (text) this.feedbackTimeout = window.setTimeout(() => { this.feedback.dataset.visible = 'false'; }, 2600);
   }
 
   private drawTrain(): void {
@@ -484,9 +488,6 @@ export class GameScene extends Phaser.Scene {
         fontFamily: 'monospace', resolution: 2, fontSize: '16px', color: '#1a54c8',
       }).setOrigin(.5, 0));
     });
-    this.board.add(this.add.text(12, 326, 'ИГРОВАЯ СХЕМА · ' + this.yard.environment.toUpperCase(), {
-      fontFamily: 'monospace', resolution: 2, fontSize: '13px', color: '#37474f', backgroundColor: '#f4f7f8', padding: { x: 4, y: 2 },
-    }));
     this.board.setDepth(-1);
   }
 }

@@ -24,7 +24,7 @@
       <section class="station" aria-labelledby="game-title">
         <header class="station-header">
           <div class="station-title"><p class="eyebrow"><span id="selected-location">Москва · Киевский вокзал</span></p><h1 id="game-title">Ночной экспресс<span class="title-dot" aria-hidden="true">.</span></h1></div>
-          <div class="header-actions"><div class="clock-block"><p class="eyebrow">До конца смены</p><p id="timer" class="clock" role="timer">04:00</p></div><button type="button" id="choose-map">Выбрать карту</button><button type="button" id="help">Как играть</button><button type="button" id="pause" aria-keyshortcuts="P Escape" hidden>Пауза · P / Esc</button></div>
+          <div class="header-actions"><div class="clock-block"><p class="eyebrow">До конца смены</p><p id="timer" class="clock" role="timer">04:00</p></div><button type="button" id="choose-map">Выбрать карту</button><button type="button" id="help">Как играть</button><button type="button" id="pause" aria-keyshortcuts="P Escape" hidden>Пауза · P / Esc</button><button type="button" id="start">Начать смену</button></div>
         </header>
         <div class="station-main">
           <div class="play-column">
@@ -34,17 +34,13 @@
               <div class="errors-block"><p class="eyebrow">Столкновения</p><p id="lives">00 / 03</p></div>
             </div>
             <section class="track-panel" aria-labelledby="track-heading">
-              <div class="panel-head"><div><h2 id="track-heading">Поезд на подходе</h2><output id="train-status" role="status">Поездов на подходе нет</output></div><div class="legend"><span><i class="free" aria-hidden="true"></i> Свободно</span><span><i class="occupied" aria-hidden="true"></i> Занято</span></div></div>
-              <div class="location-strip"><svg id="location-map" role="img"></svg><div><p class="eyebrow">Диспетчерский пост / 01</p><h2 id="board-location">Киевский вокзал</h2><p id="station-traits"></p></div><svg id="station-facade" aria-hidden="true"></svg></div><div class="playfield"><div id="phase-notice" role="status" hidden>ФАЗА 2 <span>Темп выше. Выбирай маршрут заранее.</span></div><div class="diagram"><div id="game" role="img" aria-label="Игровая схема путей на карте местности"><img id="yard-map" alt="" draggable="false" /></div><div id="pause-indicator" role="status" hidden><strong>Пауза</strong><span>P / Esc — продолжить смену</span></div></div></div>
-              <div class="dispatch-line"><output id="route-status">Маршрут фиксируется на стрелке</output><div class="switch-label">АКТИВНАЯ СТРЕЛКА <output id="switch-state">№ 1 · Прямо</output></div></div>
+<div class="playfield"><div class="field-hud"><div class="approach"><p class="eyebrow" id="track-heading">Поезд на подходе</p><output id="train-status" role="status">Поездов на подходе нет</output><output id="route-status">Маршрут фиксируется на стрелке</output></div><div class="switch-label">АКТИВНАЯ СТРЕЛКА <output id="switch-state">№ 1 · Прямо</output></div></div><div id="phase-notice" role="status" hidden>ФАЗА 2 <span>Темп выше. Выбирай маршрут заранее.</span></div><div class="diagram"><div id="game" role="img" aria-label="Игровая схема путей на карте местности"><img id="yard-map" alt="" draggable="false" /></div><div id="pause-indicator" role="status" hidden><strong>Пауза</strong><span>P / Esc — продолжить смену</span></div></div><div class="field-message"><p id="feedback" role="status"></p></div><p id="shift-summary" role="status" hidden></p><a class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
             </section>
-            <div class="keyboard-hints" aria-label="Управление с клавиатуры"><span><kbd>1–4</kbd> Стрелка</span><span><kbd>↑</kbd> Прямо</span><span><kbd>↓</kbd> Ответвление</span><span><kbd>P</kbd> / <kbd>Esc</kbd> Пауза</span><span class="keyboard-note">Управление только с клавиатуры</span></div>
-            <p id="shift-summary" role="status" hidden></p>
-            <footer class="shift"><p id="feedback" role="status">Пульт готов к работе.</p><button type="button" id="start">Начать смену</button></footer>
           </div>
-          <aside class="journal" aria-labelledby="journal-title"><div class="journal-head"><p class="eyebrow">Ход смены / ММ:СС</p><h2 id="journal-title">Журнал диспетчера</h2><p class="journal-total">Пропущено за смену <b id="passed">00</b></p></div><ol id="event-log" role="log" aria-live="polite"><li><time>00:00</time><span>Пульт готов к работе</span></li></ol><p class="journal-caption eyebrow"><span id="journal-location"></span></p></aside>
+          <aside class="journal" aria-labelledby="journal-title"><div class="journal-head"><p class="eyebrow">Ход смены / ММ:СС</p><h2 id="journal-title">Журнал диспетчера</h2><p class="journal-total">Пропущено за смену <b id="passed">00</b></p></div><div class="location-strip"><svg id="location-map" role="img"></svg><div><p class="eyebrow">Диспетчерский пост / 01</p><h2 id="board-location">Киевский вокзал</h2><p id="station-traits"></p></div><svg id="station-facade" aria-hidden="true"></svg></div>
+          <div class="keyboard-hints" aria-label="Управление с клавиатуры"><span><kbd>1–4</kbd> Стрелка</span><span><kbd>↑</kbd> Прямо</span><span><kbd>↓</kbd> Ответвление</span><span><kbd>P</kbd> / <kbd>Esc</kbd> Пауза</span><span class="keyboard-note">Управление только с клавиатуры</span></div><ol id="event-log" role="log" aria-live="polite"><li><time>00:00</time><span>Пульт готов к работе</span></li></ol><p class="journal-caption eyebrow"><span id="journal-location"></span></p></aside>
         </div>
-        <div class="station-footer"><span>ПОСТ ЭЦ / 01 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span><span>НОЧНАЯ ЛИНИЯ · СМЕНА 04 МИН</span></div>
+
       </section>
     </main>
     <dialog id="instructions" aria-labelledby="instructions-title" aria-describedby="instructions-description">

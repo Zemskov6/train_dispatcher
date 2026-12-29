@@ -6,7 +6,7 @@ export function createGame(parent: string): Phaser.Game {
     type: Phaser.AUTO,
     parent,
     width: 1920,
-    height: 700,
+    height: 1140,
     transparent: true,
     scene: [GameScene],
     render: { antialias: true, roundPixels: false },

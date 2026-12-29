@@ -51,7 +51,7 @@ def build(kind, elements, lat, lon):
         tags = e.get('tags',{}); raw = [p for p in e.get('geometry',[]) if p]
         if len(raw)<2: continue
         pts = [project(p) for p in raw]
-        if max(p[0] for p in pts)<-10 or min(p[0] for p in pts)>970 or max(p[1] for p in pts)<-10 or min(p[1] for p in pts)>360: continue
+        if max(p[0] for p in pts)<-10 or min(p[0] for p in pts)>970 or max(p[1] for p in pts)<-120 or min(p[1] for p in pts)>470: continue
         closed = len(raw)>3 and raw[0]==raw[-1]
         if tags.get('natural')=='water' or tags.get('waterway'): layer='water'
         elif tags.get('building') and closed: layer='buildings'
@@ -65,9 +65,9 @@ def build(kind, elements, lat, lon):
         layers[layer].append(d)
         if layer=='roads' and tags.get('name') and tags.get('highway') in ['primary','secondary','tertiary']:
             x,y=pts[len(pts)//2]
-            if 90<x<850 and 30<y<320: labels.append((x,y,tags['name']))
-    out=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 350" width="1920" height="700">',
-         '<rect width="960" height="350" fill="#e6e9e2"/>']
+            if 90<x<850 and -75<y<430: labels.append((x,y,tags['name']))
+    out=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -110 960 570" width="1920" height="1140">',
+         '<rect y="-110" width="960" height="570" fill="#e6e9e2"/>']
     styles = [('land','#cedcc7','#c5d3c0',.7),('water','#b3d2e0','#9cbfcc',.8),
               ('buildings','#cfc8ba','#bcb4a7',.65),('roads','none','#c4bfb3',5.5),
               ('roads','none','#f8f6ef',3.5),('rail','none','#91a0a5',1.25)]
@@ -80,8 +80,8 @@ def build(kind, elements, lat, lon):
         out.append(f'<text x="{x:.0f}" y="{y:.0f}" font-family="Arial,sans-serif" font-size="11" fill="#59666b" stroke="#f4f3e9" stroke-width="3" paint-order="stroke">{escape(name[:32])}</text>')
     # North direction is expressed in the same rotated coordinate system as the map.
     nx,ny=ty,-tx
-    out.append(f'<g transform="translate(24 26)"><circle r="15" fill="#f4f7f8" stroke="#8194a3"/><path d="M{nx*11:.1f} {ny*11:.1f} L{-ny*4:.1f} {nx*4:.1f} L{ny*4:.1f} {-nx*4:.1f} Z" fill="#1d3346"/><text x="19" y="4" font-size="11" fill="#1d3346" font-family="monospace">С</text></g>')
-    out.append('<g transform="translate(820 332)"><path d="M0 0v5h69v-5" fill="none" stroke="#37474f" stroke-width="2"/><text x="34" y="-3" text-anchor="middle" font-size="11" fill="#37474f" stroke="#f4f7f8" stroke-width="3" paint-order="stroke" font-family="monospace">100 м</text></g>')
+    out.append(f'<g transform="translate(450 -84)"><circle r="15" fill="#f4f7f8" stroke="#8194a3"/><path d="M{nx*11:.1f} {ny*11:.1f} L{-ny*4:.1f} {nx*4:.1f} L{ny*4:.1f} {-nx*4:.1f} Z" fill="#1d3346"/><text x="19" y="4" font-size="11" fill="#1d3346" font-family="monospace">С</text></g>')
+    out.append('<g transform="translate(650 442)"><path d="M0 0v5h69v-5" fill="none" stroke="#37474f" stroke-width="2"/><text x="34" y="-3" text-anchor="middle" font-size="11" fill="#37474f" stroke="#f4f7f8" stroke-width="3" paint-order="stroke" font-family="monospace">100 м</text></g>')
     out.append('</svg>')
     return ''.join(out)
 

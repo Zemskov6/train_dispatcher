@@ -102,3 +102,46 @@ dialog::backdrop,#instructions::backdrop { background:#12202c8c; backdrop-filter
 #game { background:#e6e9e2; }
 #yard-map { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center; pointer-events:none; }
 #game canvas { position:absolute!important; inset:0; margin:auto!important; z-index:1; }
+
+/* The map fills the space between the scoreboard and the window edge. */
+.station { grid-template-rows:auto minmax(0,1fr); min-height:560px; }
+.station-main { padding-bottom:14px; }
+.play-column { gap:10px; }
+.track-panel { flex:1; }
+.playfield { min-height:0; }
+#yard-map { object-fit:fill; }
+#game canvas { width:100%!important; height:100%!important; }
+.field-hud { position:absolute; top:10px; left:10px; right:10px; z-index:2; display:flex; align-items:flex-start; justify-content:space-between; gap:8px; pointer-events:none; }
+.field-hud .approach,.field-hud .switch-label,.field-message p,.map-credit { background:#f4f7f8ed; border:1px solid var(--line); border-radius:6px; }
+.field-hud .approach { padding:7px 10px; }
+.field-hud .switch-label { padding:8px 10px; align-items:center; flex-wrap:wrap; }
+.field-hud #train-status { font:600 13px/1.4 var(--mono); }
+.field-hud #route-status { display:block; font-size:11px; }
+.field-message { position:absolute; bottom:10px; left:10px; z-index:2; pointer-events:none; }
+.field-message p { padding:7px 10px; font-size:12px; }
+#feedback:empty,#feedback[data-visible='false'] { display:none; }
+.map-credit { position:absolute; right:10px; bottom:10px; z-index:2; padding:4px 7px; color:var(--ink); font:10px var(--mono); }
+#phase-notice { top:90px; right:auto; z-index:3; }
+#pause-indicator { z-index:4; }
+#shift-summary { position:absolute; z-index:5; left:50%; top:50%; transform:translate(-50%,-50%); width:max-content; max-width:90%; box-shadow:0 6px 24px #12202c30; }
+#start { margin-left:0; }
+.journal .location-strip { height:auto; min-height:78px; padding:8px 14px; gap:9px; }
+.journal #location-map { width:64px; height:55px; flex:none; }
+.journal #station-facade { width:60px; height:55px; }
+.journal .location-strip #station-traits { font-size:10px; }
+.journal .location-strip h2 { font-size:14px; }
+.journal .keyboard-hints { order:2; padding:12px 14px; gap:8px 12px; border-top:1px solid var(--line); }
+.journal .keyboard-note { flex-basis:100%; margin:0; }
+.journal #event-log { order:1; }
+.journal .journal-caption { order:3; padding:8px 14px; }
+@media (max-width:800px) {
+  .station { min-height:100dvh; height:auto; grid-template-rows:auto auto; }
+  .playfield { height:clamp(210px,60vw,480px); }
+  .field-hud { top:6px; left:6px; right:6px; }
+  .field-hud .approach,.field-hud .switch-label { padding:5px 7px; }
+  .field-hud .switch-label { font-size:8px; gap:4px; }
+  .field-hud #train-status { font-size:11px; }
+  .field-hud #route-status { font-size:9px; }
+  .map-credit { right:6px; bottom:6px; font-size:8px; }
+  .field-message { left:6px; bottom:6px; }
+}

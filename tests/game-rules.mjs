@@ -128,7 +128,7 @@ try {
   for (const city of Object.values(maps.cities)) {
     for (const station of city.stations) {
       const image = readFileSync(`src/maps/yard-maps/${station.kind}.svg`, 'utf8');
-      assert.ok(image.includes('viewBox="0 0 960 350"') && image.includes('<path'),
+      assert.ok(image.includes('viewBox="0 -110 960 570"') && image.includes('<path'),
         `Missing geographic map for ${station.name}`);
     }
   }
