@@ -125,6 +125,13 @@ try {
     const north = [...locations[0]]; north[1] += .01;
     assert.ok(project(north)[1] < project(locations[0])[1], 'North must stay up');
   }
+  for (const city of Object.values(maps.cities)) {
+    for (const station of city.stations) {
+      const image = readFileSync(`src/maps/yard-maps/${station.kind}.svg`, 'utf8');
+      assert.ok(image.includes('viewBox="0 0 960 350"') && image.includes('<path'),
+        `Missing geographic map for ${station.name}`);
+    }
+  }
   const handlers = {}, attributes = {};
   const svg = {
     addEventListener(name, fn) { handlers[name] = fn; },

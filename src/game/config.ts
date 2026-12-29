@@ -7,7 +7,7 @@ export function createGame(parent: string): Phaser.Game {
     parent,
     width: 1920,
     height: 700,
-    backgroundColor: '#e6eaed',
+    transparent: true,
     scene: [GameScene],
     render: { antialias: true, roundPixels: false },
     scale: {

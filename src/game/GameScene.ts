@@ -438,51 +438,24 @@ export class GameScene extends Phaser.Scene {
     this.signal.lineStyle(3, SIGNAL_RED).strokeRect(842, y - 13, 48, 26);
   }
 
-  private drawEnvironment(board: Phaser.GameObjects.Graphics): void {
-    const { city, station } = getSelection();
-    // Scenery sits outside the track area. These are stylized surroundings.
-    if (city === 'moscow') {
-      const spacing = [45, 58, 36][station];
-      for (let x = 8; x < 930; x += spacing) {
-        const h = 8 + ((x * (station + 5)) % 19);
-        board.fillStyle(0xc3cdd5, .85).fillRoundedRect(x, 2, spacing - 8, h, 2);
-        if (station === 2) board.fillStyle(0xaebbc6).fillRect(x + 5, 6, 3, 5);
-      }
-      if (station === 1) {
-        for (let x = 12; x < 920; x += 34) board.fillStyle(0xb6c4ce).fillRect(x, 313, 24, 8);
-      }
-    } else if (city === 'petersburg') {
-      for (let x = 8; x < 930; x += [62, 42, 78][station]) {
-        board.fillStyle(0xb9cbd4).fillRoundedRect(x, 3, 30 + station * 5, 12 + x % 12, 2);
-      }
-      board.fillStyle(0xaecbd9, .85).fillRect(0, 309, 960, 12);
-      for (let x = 20; x < 950; x += 70 - station * 12) {
-        board.fillStyle(0x9bb7c7).fillRect(x, 307, 7, 16);
-      }
-    } else {
-      for (let x = 0; x < 960; x += 38 + station * 8) {
-        board.fillStyle(0xb9c8bd, .8).fillTriangle(x, 26, x + 24, 2 + x % 9, x + 48, 26);
-      }
-      board.fillStyle(0xaac9da, .85).fillRect(0, 308, 960, 15);
-      if (station === 2) {
-        for (let x = 10; x < 940; x += 42) board.fillStyle(0xa1b1b8).fillRect(x, 299, 32, 7);
-      }
-    }
-  }
-
   private drawBoard(): void {
     this.board?.destroy(true);
     this.board = this.add.container(0, 0);
     const board = this.add.graphics();
     this.board.add(board);
-    board.fillStyle(FIELD_COLOR).fillRect(0, 0, 960, 350);
-    for (let x = 0; x <= 960; x += 20) {
-      board.lineStyle(1, 0xbfcbd4, x % 100 ? .25 : .55).lineBetween(x, 0, x, 350);
+    // A geographic map is rendered beneath the transparent game canvas.
+    // White outlines keep the playable tracks distinct from the mapped railway.
+    board.lineStyle(10, 0xf4f7f8, .88);
+    for (const y of this.yard.lanes) board.lineBetween(48, y, 888, y);
+    for (const sw of this.yard.switches) {
+      board.beginPath().moveTo(sw.x, this.yard.lanes[sw.from]);
+      for (let dx = 2; dx <= SWITCH_LENGTH; dx += 2) {
+        const t = dx / SWITCH_LENGTH;
+        board.lineTo(sw.x + dx, this.yard.lanes[sw.from]
+          + (this.yard.lanes[sw.to] - this.yard.lanes[sw.from]) * t * t * (3 - 2 * t));
+      }
+      board.strokePath();
     }
-    for (let y = 0; y <= 350; y += 20) {
-      board.lineStyle(1, 0xbfcbd4, y % 100 ? .25 : .55).lineBetween(0, y, 960, y);
-    }
-    this.drawEnvironment(board);
     // Platform strips and track labels follow each station's lane layout.
     this.yard.lanes.forEach((y, i) => {
       board.fillStyle(0xd0d9df).fillRoundedRect(730, y + 9, 155, 12, 3);
@@ -511,8 +484,8 @@ export class GameScene extends Phaser.Scene {
         fontFamily: 'monospace', resolution: 2, fontSize: '16px', color: '#1a54c8',
       }).setOrigin(.5, 0));
     });
-    this.board.add(this.add.text(12, 326, this.yard.environment.toUpperCase(), {
-      fontFamily: 'monospace', resolution: 2, fontSize: '13px', color: '#57666f',
+    this.board.add(this.add.text(12, 326, 'ИГРОВАЯ СХЕМА · ' + this.yard.environment.toUpperCase(), {
+      fontFamily: 'monospace', resolution: 2, fontSize: '13px', color: '#37474f', backgroundColor: '#f4f7f8', padding: { x: 4, y: 2 },
     }));
     this.board.setDepth(-1);
   }

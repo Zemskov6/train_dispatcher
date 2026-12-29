@@ -3,6 +3,8 @@ import { drawMap, svgEl } from './geography';
 import { facade } from './facades';
 import { mapNavigation } from './mapNavigation';
 
+const yardMaps = import.meta.glob('./yard-maps/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+
 let selected = { ...DEFAULT_SELECTION };
 let navigation: ReturnType<typeof mapNavigation> | undefined;
 export function getSelection(): MapSelection { return { ...selected }; }
@@ -12,6 +14,9 @@ export function updateLocation(): void {
     document.getElementById(id)!.textContent = `${city.name} · ${station.name}`;
   }
   document.getElementById('board-location')!.textContent = station.name;
+  const map = document.querySelector<HTMLImageElement>('#yard-map')!;
+  map.src = yardMaps[`./yard-maps/${station.kind}.svg`];
+  map.alt = `Карта местности у станции ${station.name}`;
   document.getElementById('station-traits')!.textContent = station.traits;
   facade(document.querySelector('#station-facade')!, station.kind);
   drawMap(document.querySelector('#location-map')!, selected, true);

@@ -97,3 +97,8 @@ dialog::backdrop,#instructions::backdrop { background:#12202c8c; backdrop-filter
 .map-tools { position:absolute; top:10px; right:10px; display:flex; gap:4px; }
 .map-tools button { min-height:32px; padding:5px 9px; font-size:12px; }
 @media (max-width:500px) { .map-tools { top:auto; bottom:22px; right:6px; } }
+
+/* The map and transparent Phaser canvas share the same fitted aspect ratio. */
+#game { background:#e6e9e2; }
+#yard-map { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center; pointer-events:none; }
+#game canvas { position:absolute!important; inset:0; margin:auto!important; z-index:1; }
