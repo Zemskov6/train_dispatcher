@@ -49,6 +49,13 @@ try {
   scene.paused = false;
   scene.selectRoute(true);
   assert.equal(scene.settings[0], true);
+  scene.selectedSwitch = 0;
+  scene.selectAdjacentSwitch(1);
+  assert.equal(scene.selectedSwitch, 1, 'Down selects the lower switch');
+  scene.selectAdjacentSwitch(-1);
+  assert.equal(scene.selectedSwitch, 0, 'Up selects the upper switch');
+  scene.selectAdjacentSwitch(-1);
+  assert.equal(scene.selectedSwitch, 0, 'Selection stops at the top');
   const wagon = { number: '801', destination: 0, settings: [false, false], locked: [false, false], startedAt: 0, travelMs: 3800, travelledMs: 2000, view: chain };
   scene.elapsed = 2000;
   scene.moveWagon(wagon);
