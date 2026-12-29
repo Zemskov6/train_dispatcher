@@ -2,23 +2,14 @@ import Phaser from 'phaser';
 import { track } from '../analytics';
 import { showMapPicker, updateLocation, getSelection } from '../maps/mapPicker';
 import { getYard, laneAt, destinations, SWITCH_LENGTH, type Yard } from './yard';
-
-const GAME_RULES = {
-  shiftMs: 240_000,
-  maxMistakes: 3,
-  firstTravelMs: 7000,
-  lastTravelMs: 4800,
-  wagonGapMs: 900,
-  phaseTwoScore: 10,
-  phaseTwoSpeed: 1.35,
-  phaseTwoGapMs: 350,
-};
+import { SHIFT_MS, SHIFT_STAGES, stageAt, canSpawn } from './shiftRules';
 
 const PHASE_NOTICE_MS = 2400;
 const COLLISION_NOTICE_MS = 550;
+const PLATFORM_DWELL_MS = 3200;
+const SIGNAL_RED = 0xb3261e;
 const LOG_LIMIT = 40;
 const SIGNAL_GREEN = 0x146b49;
-const SIGNAL_RED = 0xb3261e;
 const ROUTE_COLOR = 0x1a54c8;
 const FIELD_COLOR = 0xe6eaed;
 
@@ -31,6 +22,8 @@ interface Wagon {
   locked: boolean[];
   startedAt: number;
   travelMs: number;
+  view: Phaser.GameObjects.Container;
+  plate: Phaser.GameObjects.Text;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -65,9 +58,6 @@ export class GameScene extends Phaser.Scene {
   private feedbackTimeout = 0;
 
   private signal!: Phaser.GameObjects.Graphics;
-  private wagonArt!: Phaser.GameObjects.Graphics;
-  private wagonView!: Phaser.GameObjects.Container;
-  private trainPlate!: Phaser.GameObjects.Text;
   private board!: Phaser.GameObjects.Container;
   private yard: Yard = getYard(getSelection());
   private settings: boolean[] = [];
@@ -75,10 +65,11 @@ export class GameScene extends Phaser.Scene {
   private lastDestination = -1;
   private active = false;
   private paused = false;
-  private phase: 1 | 2 = 1;
+  private phase = 0;
   private elapsed = 0;
   private nextWagonAt = 0;
-  private wagon: Wagon | null = null;
+  private wagons: Wagon[] = [];
+  private occupiedUntil = new Map<number, number>();
   private destinationStreak = 0;
   private score = 0;
   private mistakes = 0;
@@ -92,15 +83,6 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setOrigin(0, 0).setZoom(2).setScroll(0, -110);
     this.drawBoard();
     this.signal = this.add.graphics();
-    this.wagonArt = this.add.graphics();
-    this.drawTrain();
-    this.trainPlate = this.add.text(0, -38, '', {
-      fontFamily: 'monospace',
-      fontSize: '20px',
-      resolution: 2,
-      color: '#12202c',
-    }).setOrigin(0.5, 1);
-    this.wagonView = this.add.container(0, 0, [this.wagonArt, this.trainPlate]).setVisible(false);
 
     const events = new AbortController();
     const options = { signal: events.signal };
@@ -178,16 +160,22 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.active || this.paused) return;
 
-    this.elapsed = Math.min(GAME_RULES.shiftMs, this.elapsed + delta);
+    this.elapsed = Math.min(SHIFT_MS, this.elapsed + delta);
     this.updateClock();
-
-    if (this.wagon) this.moveWagon(this.wagon);
-    if (!this.active) return;
+    this.updateStageProgress();
+    const stage = stageAt(this.elapsed);
+    if (stage !== this.phase) this.enterStage(stage);
+    for (const [lane, until] of this.occupiedUntil) {
+      if (this.elapsed >= until) {
+        this.occupiedUntil.delete(lane);
+        this.drawSelectedRoute();
+      }
+    }
+    for (const wagon of [...this.wagons]) this.moveWagon(wagon);
     this.updateEffects();
-
-    if (this.elapsed >= GAME_RULES.shiftMs) {
-      this.endShift(true);
-    } else if (!this.wagon && this.elapsed >= this.nextWagonAt) {
+    if (this.elapsed >= SHIFT_MS) {
+      this.endShift();
+    } else if (this.elapsed >= this.nextWagonAt && canSpawn(this.elapsed, this.wagons.length)) {
       this.spawnWagon();
     }
   }
@@ -201,11 +189,11 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.mistakes = 0;
     this.trainCount = 0;
-    this.wagon = null;
-    this.wagonView.setVisible(false);
+    this.clearWagons();
+    this.occupiedUntil.clear();
     this.lastDestination = -1;
     this.destinationStreak = 0;
-    this.phase = 1;
+    this.phase = 0;
     this.collisionUntil = 0;
     this.phaseNoticeUntil = 0;
     this.playfield.removeAttribute('data-collision');
@@ -256,9 +244,13 @@ export class GameScene extends Phaser.Scene {
       this.signal.lineStyle(2, ROUTE_COLOR).strokeCircle(sw.x, this.yard.lanes[sw.from], 8);
     });
     this.yard.lanes.forEach((y, i) => {
-      const occupied = this.wagon !== null && this.wagon.destination !== i;
+      const occupied = this.occupiedUntil.has(i);
       this.signal.fillStyle(occupied ? SIGNAL_RED : SIGNAL_GREEN).fillCircle(920, y, 7);
-      if (occupied) this.drawStandingWagon(y);
+      if (occupied) {
+        this.signal.fillStyle(0xf0e2c8).fillRoundedRect(842, y - 13, 48, 26, 3);
+        this.signal.lineStyle(3, SIGNAL_RED).strokeRoundedRect(842, y - 13, 48, 26, 3);
+      }
+
     });
   }
 
@@ -271,27 +263,46 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnWagon(): void {
-    const speed = this.phase === 2 ? GAME_RULES.phaseTwoSpeed : 1;
-    const travelMs = Phaser.Math.Linear(GAME_RULES.firstTravelMs, GAME_RULES.lastTravelMs, this.elapsed / GAME_RULES.shiftMs) / speed;
-    if (this.elapsed + travelMs > GAME_RULES.shiftMs) {
-      this.nextWagonAt = GAME_RULES.shiftMs;
-      return;
-    }
+    const travelMs = SHIFT_STAGES[this.phase].travelMs;
+    if (!canSpawn(this.elapsed, this.wagons.length)) return;
 
-    const options = destinations(this.yard);
-    const choices = this.destinationStreak === 2 ? options.filter(n => n !== this.lastDestination) : options;
+    // Avoid assigning a platform already expected to be occupied on arrival.
+    const arrival = this.elapsed + travelMs;
+    const available = destinations(this.yard).filter(lane =>
+      (this.occupiedUntil.get(lane) ?? 0) <= arrival &&
+      !this.wagons.some(w => w.destination === lane && w.startedAt + w.travelMs + PLATFORM_DWELL_MS > arrival));
+    const options = available.length ? available : destinations(this.yard);
+    const varied = options.filter(n => n !== this.lastDestination);
+    const choices = this.destinationStreak >= 2 && varied.length ? varied : options;
     const destination = choices[Math.floor(Math.random() * choices.length)];
     this.destinationStreak = destination === this.lastDestination ? this.destinationStreak + 1 : 1;
     this.lastDestination = destination;
     const number = String(801 + this.trainCount++);
-    this.wagon = { number, destination, settings: [...this.settings], locked: this.yard.switches.map(() => false), startedAt: this.elapsed, travelMs };
+    const art = this.add.graphics();
+    this.drawTrain(art);
+    const plate = this.add.text(0, -38, `№ ${number} → ${destination + 1}`, {
+      fontFamily: 'monospace', fontSize: '20px', resolution: 2, color: '#12202c',
+    }).setOrigin(0.5, 1);
+    const view = this.add.container(WAGON_START_X, this.yard.lanes[this.yard.entry], [art, plate]);
+    this.wagons.push({ number, destination, settings: [...this.settings], locked: this.yard.switches.map(() => false), startedAt: this.elapsed, travelMs, view, plate });
     const path = `Путь ${destination + 1}`;
     this.routeStatus.textContent = 'Переведи стрелку до проезда поезда';
-    this.trainStatus.textContent = `Поезд № ${number} → ${path}`;
-    this.trainPlate.setText(`№ ${number} → ${destination + 1}`);
     this.appendEvent(`Прибытие № ${number} · ${path}`);
+    this.nextWagonAt = this.elapsed + SHIFT_STAGES[this.phase].gapMs;
+    this.updateTrainStatus();
     this.drawSelectedRoute();
-    this.wagonView.setPosition(WAGON_START_X, this.yard.lanes[this.yard.entry]).setVisible(true);
+  }
+
+  private updateTrainStatus(): void {
+    const next = this.wagons[0];
+    this.trainStatus.textContent = next
+      ? `№ ${next.number} → Путь ${next.destination + 1} · в поле: ${this.wagons.length}`
+      : 'Подход свободен';
+  }
+
+  private clearWagons(): void {
+    for (const wagon of this.wagons) wagon.view.destroy();
+    this.wagons = [];
   }
 
   private moveWagon(wagon: Wagon): void {
@@ -305,51 +316,55 @@ export class GameScene extends Phaser.Scene {
       }
     });
     const { y } = laneAt(this.yard, wagon.settings, x);
-    this.wagonView.setPosition(x, y);
+    wagon.view.setPosition(x, y);
 
     if (progress === 1) this.resolveWagon(wagon);
   }
 
   private resolveWagon(wagon: Wagon): void {
-    this.wagon = null;
-    this.routeStatus.textContent = 'Ожидание маршрута';
-    this.trainStatus.textContent = 'Подход свободен';
-    this.wagonView.setVisible(false);
+    this.wagons = this.wagons.filter(item => item !== wagon);
+    wagon.view.destroy();
+    this.routeStatus.textContent = this.wagons.length ? 'Переведи стрелку до проезда поезда' : 'Ожидание маршрута';
+    this.updateTrainStatus();
     this.drawSelectedRoute();
 
-    if (laneAt(this.yard, wagon.settings, WAGON_END_X).lane === wagon.destination) {
+    const lane = laneAt(this.yard, wagon.settings, WAGON_END_X).lane;
+    const occupied = this.occupiedUntil.has(lane);
+    if (lane === wagon.destination && !occupied) {
+      this.occupiedUntil.set(lane, this.elapsed + PLATFORM_DWELL_MS);
       this.score += 1;
       this.setFeedback(`Поезд № ${wagon.number} пропущен · +1`, 'good');
       this.appendEvent(`№ ${wagon.number} пропущен · +1`, 'good');
-      if (this.phase === 1 && this.score >= GAME_RULES.phaseTwoScore) this.enterPhaseTwo();
+
     } else {
       this.mistakes += 1;
       const path = `Путь ${laneAt(this.yard, wagon.settings, WAGON_END_X).lane + 1}`;
-      const message = `Столкновение № ${wagon.number} · ${path}`;
+      const message = `Столкновение № ${wagon.number} · ${path}${occupied ? ' занят' : ' · неверный маршрут'}`;
       this.setFeedback(message, 'bad');
       this.appendEvent(message, 'bad');
       this.collisionUntil = this.elapsed + COLLISION_NOTICE_MS;
       this.playfield.setAttribute('data-collision', '');
     }
 
-    this.nextWagonAt = this.elapsed + (this.phase === 2 ? GAME_RULES.phaseTwoGapMs : GAME_RULES.wagonGapMs);
     this.updateScore();
-    if (this.mistakes >= GAME_RULES.maxMistakes) this.endShift(false);
+    this.drawSelectedRoute();
   }
 
-  private endShift(completed: boolean): void {
+  private endShift(): void {
     this.active = false;
     this.collisionUntil = Math.max(0, this.collisionUntil - this.elapsed);
     this.phaseNotice.hidden = true;
     this.routeStatus.textContent = 'Смена окончена';
     this.trainStatus.textContent = 'Движение завершено';
-    this.wagon = null;
-    this.wagonView.setVisible(false);
+    this.clearWagons();
+    this.occupiedUntil.clear();
     this.drawSelectedRoute();
-    const result = completed ? 'Смена завершена' : 'Смена прервана после трёх столкновений';
-    this.appendEvent(result, completed ? 'good' : 'bad');
+    const total = this.score + this.mistakes;
+    const accuracy = total ? Math.round(this.score / total * 100) : 0;
+    const grade = accuracy >= 95 ? 'Отлично' : accuracy >= 80 ? 'Хорошо' : 'Нужна практика';
+    this.appendEvent('Смена завершена', 'good');
     this.setFeedback('');
-    this.shiftSummary.textContent = `${result} · Пропущено ${this.score} · Столкновения ${this.mistakes} / ${GAME_RULES.maxMistakes}`;
+    this.shiftSummary.textContent = `Смена завершена · ${grade} · Пропущено: ${this.score} · Столкновения: ${this.mistakes} · Точность: ${accuracy}% · Этап: ${this.phase + 1}/${SHIFT_STAGES.length}`;
     this.shiftSummary.hidden = false;
     this.syncShiftControls();
     this.startButton.focus();
@@ -361,11 +376,13 @@ export class GameScene extends Phaser.Scene {
     this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза · P / Esc';
   }
 
-  private enterPhaseTwo(): void {
-    this.phase = 2;
+  private enterStage(stage: number): void {
+    this.phase = stage;
     this.phaseNoticeUntil = this.elapsed + PHASE_NOTICE_MS;
-    this.appendEvent('Фаза 2 · ускоренный пропуск', 'attention');
+    this.phaseNotice.textContent = `Этап ${stage + 1} · ${SHIFT_STAGES[stage].name}`;
+    this.appendEvent(`Этап ${stage + 1} · ${SHIFT_STAGES[stage].name}`, 'attention');
     this.updatePhaseLabel();
+    this.updateStageProgress();
   }
 
   private updateEffects(): void {
@@ -389,26 +406,33 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updatePhaseLabel(): void {
-    this.phaseLabel.textContent = `ФАЗА ${this.phase}`;
-    this.phaseLabel.dataset.phase = String(this.phase);
+    this.phaseLabel.textContent = `ЭТАП ${this.phase + 1} / ${SHIFT_STAGES.length}`;
+    this.phaseLabel.dataset.phase = String(this.phase + 1);
   }
 
   private updateScore(): void {
     const score = String(this.score).padStart(2, '0');
     this.scoreLabel.textContent = score;
     this.passedLabel.textContent = score;
-    this.livesLabel.textContent = `${String(this.mistakes).padStart(2, '0')} / ${String(GAME_RULES.maxMistakes).padStart(2, '0')}`;
+    this.livesLabel.textContent = String(this.mistakes).padStart(2, '0');
     this.livesLabel.toggleAttribute('data-has-errors', this.mistakes > 0);
-    const progress = Math.min(this.score, GAME_RULES.phaseTwoScore);
-    this.phaseProgressFill.style.width = `${progress / GAME_RULES.phaseTwoScore * 100}%`;
-    this.phaseProgress.setAttribute('aria-valuenow', String(progress));
-    this.phaseProgress.setAttribute('aria-valuemax', String(GAME_RULES.phaseTwoScore));
-    this.phaseProgressLabel.textContent = `${String(progress).padStart(2, '0')} / ${GAME_RULES.phaseTwoScore}`;
-    this.phaseHint.textContent = this.phase === 2 ? 'Ускоренный пропуск · скорость ×1,35' : `До ускорения осталось: ${GAME_RULES.phaseTwoScore - progress}`;
+    this.updateStageProgress();
+  }
+
+  private updateStageProgress(): void {
+    const progress = Math.min(100, Math.floor(this.elapsed / SHIFT_MS * 100));
+    const label = `${progress}%`;
+    if (this.phaseProgressLabel.textContent !== label) {
+      this.phaseProgressFill.style.width = label;
+      this.phaseProgress.setAttribute('aria-valuenow', String(progress));
+      this.phaseProgressLabel.textContent = label;
+    }
+    const name = SHIFT_STAGES[this.phase].name;
+    if (this.phaseHint.textContent !== name) this.phaseHint.textContent = name;
   }
 
   private updateClock(): void {
-    const seconds = Math.ceil((GAME_RULES.shiftMs - this.elapsed) / 1000);
+    const seconds = Math.ceil((SHIFT_MS - this.elapsed) / 1000);
     const clock = this.formatClock(seconds);
     if (this.timerLabel.textContent !== clock) this.timerLabel.textContent = clock;
   }
@@ -425,8 +449,7 @@ export class GameScene extends Phaser.Scene {
     if (text) this.feedbackTimeout = window.setTimeout(() => { this.feedback.dataset.visible = 'false'; }, 2600);
   }
 
-  private drawTrain(): void {
-    const train = this.wagonArt;
+  private drawTrain(train: Phaser.GameObjects.Graphics): void {
     train.fillStyle(0x17293a).fillRoundedRect(-42, -15, 84, 30, 3);
     train.lineStyle(2, ROUTE_COLOR).strokeRoundedRect(-42, -15, 84, 30, 3);
     train.fillStyle(ROUTE_COLOR).fillRect(34, -12, 6, 24);
@@ -435,11 +458,6 @@ export class GameScene extends Phaser.Scene {
     for (let x = -32; x < 12; x += 15) train.fillRoundedRect(x, -9, 10, 9, 2);
     train.lineStyle(1, 0x7797ad).lineBetween(-36, 7, 30, 7);
     train.fillStyle(0x57666f).fillCircle(-26, 17, 4.5).fillCircle(26, 17, 4.5);
-  }
-
-  private drawStandingWagon(y: number): void {
-    this.signal.fillStyle(0xf0e2c8).fillRect(842, y - 13, 48, 26);
-    this.signal.lineStyle(3, SIGNAL_RED).strokeRect(842, y - 13, 48, 26);
   }
 
   private drawBoard(): void {

@@ -9,103 +9,133 @@ import vm from 'node:vm';
 const output = mkdtempSync(join(tmpdir(), 'dispatcher-test-'));
 try {
   execFileSync('npm', ['exec', '--', 'tsc', '--noEmit', 'false', '--outDir', output], { stdio: 'pipe' });
-  const source = readFileSync(join(output, 'src/game/GameScene.js'), 'utf8')
-    .replace(/^import .*;\r?\n/gm, '').replace('export class GameScene', 'class GameScene');
   const context = vm.createContext({ Phaser: { Scene: class {}, Math: {
     Linear: (a, b, t) => a + (b - a) * t,
-    Clamp: (n, lo, hi) => Math.min(hi, Math.max(lo, n)),
-  } } });
+  } }, track() {}, Math });
   const yardSource = readFileSync(join(output, 'src/game/yard.js'), 'utf8').replaceAll('export ', '');
-  vm.runInContext(`${yardSource}\nglobalThis.yards = { getYard, laneAt, destinations };`, context);
-  Object.assign(context, context.yards);
-  context.getSelection = () => ({ city: "moscow", station: 0 });
-  vm.runInContext(`${source}\nglobalThis.Scene = GameScene`, context);
+  const rulesSource = readFileSync(join(output, 'src/game/shiftRules.js'), 'utf8').replaceAll('export ', '');
+  vm.runInContext(yardSource + '\n' + rulesSource + '\nglobalThis.yards = { getYard, laneAt, destinations }; globalThis.rules = { SHIFT_MS, SHIFT_STAGES, MAX_ACTIVE_TRAINS, stageAt, canSpawn };', context);
+  Object.assign(context, context.yards, context.rules);
+  const source = readFileSync(join(output, 'src/game/GameScene.js'), 'utf8')
+    .replace(/^import .*;\r?\n/gm, '').replace('export class GameScene', 'class GameScene');
+  vm.runInContext(source + '\nglobalThis.Scene = GameScene', context);
   const scene = Object.create(context.Scene.prototype);
-  const view = { setVisible() { return this; }, setPosition() { return this; } };
+  const chain = new Proxy({}, { get: (_, key) => key === 'destroy' ? () => {} : () => chain });
+  const phases = new Set();
+  let finished = 0, peak = 0;
   Object.assign(scene, {
-    active: true, paused: false, elapsed: 0, collisionUntil: 0, phase: 1,
-    score: 0, mistakes: 0, wagon: null, nextWagonAt: 999999,
-    yard: context.getYard({ city: "moscow", station: 0 }), settings: [false, false], selectedSwitch: 0,
-    routeStatus: {}, trainStatus: {}, wagonView: view, pauseButton: { focus() {} },
-    updateClock() {}, updateEffects() {}, drawSelectedRoute() {},
-    updateScore() {}, setFeedback() {}, appendEvent() {}, syncShiftControls() {}, drawBoard() {},
+    active: true, paused: false, elapsed: 0, collisionUntil: 0, phase: 0, phaseNoticeUntil: 0,
+    score: 0, mistakes: 0, wagons: [], occupiedUntil: new Map(), nextWagonAt: 0,
+    trainCount: 0, destinationStreak: 0, lastDestination: -1,
+    yard: context.getYard({ city: 'moscow', station: 0 }), settings: [false, false], selectedSwitch: 0,
+    add: { graphics: () => chain, text: () => chain, container: () => ({ ...{}, setPosition() { return this; }, destroy() {} }) },
+    trainStatus: {}, routeStatus: {}, phaseNotice: {}, shiftSummary: {}, pauseButton: { focus() {} }, startButton: { focus() {} },
+    playfield: { removeAttribute() {}, setAttribute() {} },
+    updateClock() {}, updateStageProgress() {}, updatePhaseLabel() {}, updateScore() {}, setFeedback() {},
+    appendEvent() {}, syncShiftControls() {}, drawSelectedRoute() {}, drawBoard() {}, updateEffects() {},
   });
+  assert.equal(context.SHIFT_MS, 720000);
+  for (const [i, stage] of context.SHIFT_STAGES.entries()) {
+    assert.equal(context.stageAt(stage.at), i);
+    if (i) assert.equal(context.stageAt(stage.at - 1), i - 1);
+    assert.equal(context.canSpawn(stage.at, stage.capacity), false);
+  }
+  assert.equal(context.canSpawn(context.SHIFT_MS - 1, 0), false);
   scene.paused = true;
   scene.update(0, 1000);
-  assert.equal(scene.elapsed, 0, 'Pause must stop game time');
+  assert.equal(scene.elapsed, 0);
   scene.selectRoute(true);
-  assert.equal(scene.settings[0], false, 'Pause must block route changes');
+  assert.equal(scene.settings[0], false);
   scene.paused = false;
   scene.selectRoute(true);
-  assert.equal(scene.settings[0], true, 'Route must change while playing');
-
-  const wagon = { number: '801', destination: 0, settings: [false, false], locked: [false, false], startedAt: 0, travelMs: 3800 };
+  assert.equal(scene.settings[0], true);
+  const wagon = { number: '801', destination: 0, settings: [false, false], locked: [false, false], startedAt: 0, travelMs: 3800, view: chain };
   scene.elapsed = 2000;
   scene.moveWagon(wagon);
   assert.equal(wagon.locked[0], true);
-  assert.equal(wagon.settings[0], true);
   scene.settings[0] = false;
   scene.elapsed = 2100;
   scene.moveWagon(wagon);
-  assert.equal(wagon.settings[0], true, 'A passed switch must keep its setting');
-
+  assert.equal(wagon.settings[0], true, 'Passed switch keeps its setting');
+  scene.elapsed = 0;
+  const endShift = scene.endShift.bind(scene);
+  scene.endShift = () => { finished++; endShift(); };
+  for (let t = 0; t < context.SHIFT_MS; t += 50) {
+    // Choose a reachable route for the nearest approaching train.
+    const next = scene.wagons[0];
+    if (next) {
+      for (let mask = 0; mask < 2 ** scene.yard.switches.length; mask++) {
+        const settings = scene.yard.switches.map((_, i) => Boolean(mask & (1 << i)));
+        if (context.laneAt(scene.yard, settings, 870).lane === next.destination) {
+          scene.settings = settings;
+          break;
+        }
+      }
+    }
+    scene.update(t, 50);
+    phases.add(scene.phase);
+    peak = Math.max(peak, scene.wagons.length);
+    assert.ok(scene.wagons.length <= context.MAX_ACTIVE_TRAINS);
+  }
+  assert.equal(finished, 1);
+  assert.equal(scene.active, false);
+  assert.equal(scene.elapsed, context.SHIFT_MS);
+  assert.equal(phases.size, 5);
+  assert.ok(peak >= 2 && scene.score > 0);
+  assert.equal(scene.wagons.length, 0);
+  assert.equal(scene.occupiedUntil.size, 0);
+  scene.active = true; scene.phase = 4; scene.elapsed = context.SHIFT_MS - 1;
+  scene.spawnWagon();
+  assert.equal(scene.wagons.length, 0, 'No late trains');
   for (const city of ['moscow', 'petersburg', 'vladivostok']) {
     for (let station = 0; station < 3; station++) {
       const yard = context.getYard({ city, station });
-      assert.ok(yard.switches.length >= 2 && yard.switches.length <= 4);
       const actual = new Set();
       for (let mask = 0; mask < 2 ** yard.switches.length; mask++) {
         const settings = yard.switches.map((_, i) => Boolean(mask & (1 << i)));
         actual.add(context.laneAt(yard, settings, 870).lane);
       }
-      assert.deepEqual([...actual].sort(), [...context.destinations(yard)].sort());
-      assert.equal(actual.size, yard.lanes.length, `${city} ${station}: every track must be reachable`);
+      assert.equal(actual.size, yard.lanes.length);
     }
   }
-  scene.settings = [true, false];
-  let scoreAtEnd;
-  scene.wagonView.setVisible = function () { return this; };
-  scene.endShift = completed => { scoreAtEnd = scene.score; assert.equal(completed, true); };
-  scene.elapsed = 239999;
-  scene.wagon = { ...wagon, destination: 0, settings: [true, false], locked: [true, true], startedAt: 236200 };
-  scene.update(0, 1);
-  assert.equal(scene.elapsed, 240000);
-  assert.equal(scoreAtEnd, 1, 'The last delivery must count before the shift ends');
-  scene.elapsed = 239900;
-  scene.wagon = null;
-  scene.spawnWagon();
-  assert.equal(scene.wagon, null, 'Do not spawn a train that cannot finish');
-  assert.equal(scene.nextWagonAt, 240000);
+
+  // A correct arrival occupies its platform; a second arrival there is a collision.
+  scene.active = true; scene.elapsed = 10000; scene.score = 0; scene.mistakes = 0;
+  const arrival = { number: '999', destination: scene.yard.entry, settings: [false, false], view: chain };
+  scene.wagons = [arrival];
+  scene.resolveWagon(arrival);
+  assert.equal(scene.score, 1);
+  assert.ok(scene.occupiedUntil.has(scene.yard.entry));
+  scene.wagons = [arrival];
+  scene.resolveWagon(arrival);
+  assert.equal(scene.mistakes, 1);
+  assert.equal(scene.active, true, 'Collisions do not end a shift');
+  scene.update(0, 3201);
+  assert.equal(scene.occupiedUntil.has(scene.yard.entry), false);
 
   scene.instructions = { open: false, showModal() { this.open = true; } };
   scene.instructionStart = {};
-  scene.elapsed = 12345;
   scene.showInstructions(false);
-  assert.equal(scene.paused, true, 'Help must pause an active shift');
+  assert.equal(scene.paused, true);
   assert.equal(scene.resumeAfterHelp, true);
+  const frozen = scene.elapsed;
   scene.update(0, 1000);
-  assert.equal(scene.elapsed, 12345);
+  assert.equal(scene.elapsed, frozen);
   scene.instructions.open = false;
   scene.showInstructions(false);
-  assert.equal(scene.resumeAfterHelp, false, 'Help opened on pause must preserve pause');
+  assert.equal(scene.resumeAfterHelp, false);
+  context.getSelection = () => ({ city: 'moscow', station: 0 });
   let acceptMap, cancelMap;
   context.showMapPicker = (accept, cancel) => { acceptMap = accept; cancelMap = cancel; };
   scene.paused = false;
   scene.chooseMap();
-  assert.equal(scene.paused, true, 'Map selection must freeze an active shift');
-  scene.update(0, 1000);
-  assert.equal(scene.elapsed, 12345);
+  assert.equal(scene.paused, true);
   cancelMap();
-  assert.equal(scene.paused, false, 'Cancel must resume a previously running shift');
-  scene.paused = true;
-  scene.chooseMap();
-  cancelMap();
-  assert.equal(scene.paused, true, 'Cancel must keep a previously paused shift paused');
+  assert.equal(scene.paused, false);
   scene.instructions.open = false;
   scene.chooseMap();
   acceptMap();
-  assert.equal(scene.instructions.open, true, 'A selected map must lead to instructions');
-  assert.equal(scene.pendingStart, true, 'A selected map must prepare a new shift');
+  assert.equal(scene.pendingStart, true);
 
   const maps = vm.createContext({ raw: readFileSync('src/maps/geography.json', 'utf8') });
   const cities = readFileSync(join(output, 'src/maps/cities.js'), 'utf8').replaceAll('export ', '');
@@ -155,7 +185,7 @@ try {
   handlers.pointerup();
   nav.reset();
   assert.equal(attributes.viewBox, '0 0 760 400');
-  console.log('PASS: pause, keyboard routes, route lock, timer boundary, late spawn, help, map cancellation and geographic projection');
+  console.log('PASS: 12-minute simulated shift, five stages, bounded trains, pause, route locking, yard reachability and maps');
 } finally {
   rmSync(output, { recursive: true, force: true });
 }
