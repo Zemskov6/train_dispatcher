@@ -49,6 +49,21 @@ try {
   scene.paused = false;
   scene.selectRoute(true);
   assert.equal(scene.settings[0], true);
+  for (const city of ['moscow', 'petersburg', 'vladivostok']) {
+    for (let station = 0; station < 3; station++) {
+      scene.yard = context.getYard({ city, station });
+      scene.settings = scene.yard.switches.map(() => false);
+      for (const [index, sw] of scene.yard.switches.entries()) {
+        scene.selectedSwitch = index;
+        scene.selectVerticalRoute(true);
+        assert.equal(scene.settings[index], scene.yard.lanes[sw.to] < scene.yard.lanes[sw.from]);
+        scene.selectVerticalRoute(false);
+        assert.equal(scene.settings[index], scene.yard.lanes[sw.to] > scene.yard.lanes[sw.from]);
+      }
+    }
+  }
+  scene.yard = context.getYard({ city: 'moscow', station: 0 });
+  scene.settings = [true, false]; scene.selectedSwitch = 0;
   const wagon = { number: '801', destination: 0, settings: [false, false], locked: [false, false], startedAt: 0, travelMs: 3800, travelledMs: 2000, view: chain };
   scene.elapsed = 2000;
   scene.moveWagon(wagon);

@@ -121,7 +121,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
-        this.selectRoute(event.key === 'ArrowDown');
+        this.selectVerticalRoute(event.key === 'ArrowUp');
       }
       if (event.code === 'KeyP' || event.key === 'Escape') {
         event.preventDefault();
@@ -249,6 +249,12 @@ export class GameScene extends Phaser.Scene {
     this.appendEvent(this.paused ? 'Пауза' : 'Движение возобновлено');
     this.syncShiftControls();
     if (this.paused) this.pauseButton.focus({ preventScroll: true });
+  }
+
+  private selectVerticalRoute(upper: boolean): void {
+    const sw = this.yard.switches[this.selectedSwitch];
+    const branchIsUpper = this.yard.lanes[sw.to] < this.yard.lanes[sw.from];
+    this.selectRoute(upper ? branchIsUpper : !branchIsUpper);
   }
 
   private selectRoute(divert: boolean): void {
