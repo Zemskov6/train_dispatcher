@@ -36,9 +36,9 @@
             <section class="track-panel" aria-labelledby="track-heading">
               <div class="panel-head"><div><h2 id="track-heading">Поезд на подходе</h2><output id="train-status" role="status">Поездов на подходе нет</output></div><div class="legend"><span><i class="free" aria-hidden="true"></i> Свободно</span><span><i class="occupied" aria-hidden="true"></i> Занято</span></div></div>
               <div class="location-strip"><svg id="location-map" role="img"></svg><div><p class="eyebrow">Диспетчерский пост / 01</p><h2 id="board-location">Киевский вокзал</h2><p id="station-traits"></p></div><svg id="station-facade" aria-hidden="true"></svg></div><div class="playfield"><div id="phase-notice" role="status" hidden>ФАЗА 2 <span>Темп выше. Выбирай маршрут заранее.</span></div><div class="diagram"><div id="game" role="img" aria-label="Станция с двумя путями и стрелкой С01"></div><div id="pause-indicator" role="status" hidden><strong>Пауза</strong><span>P / Esc — продолжить смену</span></div></div></div>
-              <div class="dispatch-line"><output id="route-status">Маршрут фиксируется на стрелке</output><div class="switch-label">СТРЕЛКА С01 <output id="switch-state">Нормальное</output></div></div>
+              <div class="dispatch-line"><output id="route-status">Маршрут фиксируется на стрелке</output><div class="switch-label">АКТИВНАЯ СТРЕЛКА <output id="switch-state">№ 1 · Прямо</output></div></div>
             </section>
-            <div class="keyboard-hints" aria-label="Управление с клавиатуры"><span><kbd>↑</kbd> Путь I</span><span><kbd>↓</kbd> Путь II</span><span><kbd>P</kbd> / <kbd>Esc</kbd> Пауза</span><span class="keyboard-note">Управление только с клавиатуры</span></div>
+            <div class="keyboard-hints" aria-label="Управление с клавиатуры"><span><kbd>1–4</kbd> Стрелка</span><span><kbd>↑</kbd> Прямо</span><span><kbd>↓</kbd> Ответвление</span><span><kbd>P</kbd> / <kbd>Esc</kbd> Пауза</span><span class="keyboard-note">Управление только с клавиатуры</span></div>
             <p id="shift-summary" role="status" hidden></p>
             <footer class="shift"><p id="feedback" role="status">Пульт готов к работе.</p><button type="button" id="start">Начать смену</button></footer>
           </div>
@@ -48,15 +48,15 @@
       </section>
     </main>
     <dialog id="instructions" aria-labelledby="instructions-title" aria-describedby="instructions-description">
-      <form method="dialog"><p class="eyebrow" id="instruction-location">Перед выходом на смену</p><h2 id="instructions-title">Ты управляешь стрелкой.</h2><p id="instructions-description">Посмотри, какой путь указан на поезде. Переведи стрелку до того, как он проедет развилку. После развилки маршрут уже не изменить.</p><ul class="instruction-keys"><li><kbd>↑</kbd><span>Выбрать путь I</span></li><li><kbd>↓</kbd><span>Выбрать путь II</span></li><li><kbd>P</kbd><span>Пауза и продолжение · также Esc</span></li></ul><p class="instruction-rules">Смена длится <strong>4 минуты</strong>. За правильный маршрут — <strong>+1</strong>. Три столкновения завершают смену. После 10 доставок поезда ускоряются.</p><p class="keyboard-required">Для игры нужна клавиатура.</p><button id="instruction-start" value="start" autofocus>Понятно, начать смену →</button></form>
+      <form method="dialog"><p class="eyebrow" id="instruction-location">Перед выходом на смену</p><h2 id="instructions-title">Ты управляешь стрелкой.</h2><p id="instructions-description">Посмотри, какой путь указан на поезде. Выбери стрелку по номеру и установи направление. Каждая стрелка фиксируется при проезде поезда. Доведи поезд до указанного пути.</p><ul class="instruction-keys"><li><kbd>1–4</kbd><span>Выбрать стрелку по номеру</span></li><li><kbd>↑</kbd><span>Прямое направление</span></li><li><kbd>↓</kbd><span>Перевод на ответвление</span></li><li><kbd>P</kbd><span>Пауза и продолжение · также Esc</span></li></ul><p class="instruction-rules">Смена длится <strong>4 минуты</strong>. За правильный маршрут — <strong>+1</strong>. Три столкновения завершают смену. После 10 доставок поезда ускоряются.</p><p class="keyboard-required">Для игры нужна клавиатура.</p><button id="instruction-start" value="start" autofocus>Понятно, начать смену →</button></form>
     </dialog>
     <dialog id="map-picker" aria-labelledby="map-title">
       <form method="dialog">
         <div class="map-heading"><div><p class="eyebrow">Выход на смену / выбор поста</p><h2 id="map-title">Ночной экспресс</h2></div><button value="cancel" aria-label="Закрыть выбор карты">✕</button></div>
         <div id="city-options" class="city-options" aria-label="Город"></div>
-        <div class="map-preview"><svg id="picker-map" role="img"></svg><button type="button" id="map-view">Приблизить вокзалы</button><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
+        <div class="map-preview"><svg id="picker-map" role="img"></svg><div class="map-tools"><button type="button" id="map-minus" aria-label="Отдалить">−</button><button type="button" id="map-plus" aria-label="Приблизить">+</button><button type="button" id="map-center">Сбросить вид</button></div><button type="button" id="map-view">Приблизить вокзалы</button><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>
         <div id="station-options" class="station-options" aria-label="Вокзал"></div>
-        <div class="map-bottom"><p>Выбери вокзал для новой смены.<br>↑ / ↓ — перевод стрелки · 4 минуты · 3 столкновения</p><button value="select" class="primary">К инструктажу →</button></div>
+        <div class="map-bottom"><p>Выбери вокзал для новой смены.<br>1–4 — выбор стрелки · ↑ / ↓ — направление</p><button value="select" class="primary">К инструктажу →</button></div>
       </form>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

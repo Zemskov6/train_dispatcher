@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { track } from '../analytics';
-import { showMapPicker, updateLocation } from '../maps/mapPicker';
+import { showMapPicker, updateLocation, getSelection } from '../maps/mapPicker';
+import { getYard, laneAt, destinations, SWITCH_LENGTH, type Yard } from './yard';
 
 const GAME_RULES = {
   shiftMs: 240_000,
@@ -21,23 +22,13 @@ const SIGNAL_RED = 0xb3261e;
 const ROUTE_COLOR = 0x1a54c8;
 const FIELD_COLOR = 0xe6eaed;
 
-const TRACK_Y = 170;
-const WAGON_START_X = 115;
-const SWITCH_X = 476;
-const CURVE_END_X = 644;
-const WAGON_END_X = 818;
-
-const ROUTES = [
-  { name: 'Путь I', code: 'I', position: 'Нормальное', y: 70 },
-  { name: 'Путь II', code: 'II', position: 'Переведена', y: 275 },
-] as const;
-
-type Route = 0 | 1;
-
+const WAGON_START_X = 75;
+const WAGON_END_X = 870;
 interface Wagon {
   number: string;
-  destination: Route;
-  route: Route | null;
+  destination: number;
+  settings: boolean[];
+  locked: boolean[];
   startedAt: number;
   travelMs: number;
 }
@@ -76,15 +67,17 @@ export class GameScene extends Phaser.Scene {
   private wagonArt!: Phaser.GameObjects.Graphics;
   private wagonView!: Phaser.GameObjects.Container;
   private trainPlate!: Phaser.GameObjects.Text;
-  private trackLabels: Phaser.GameObjects.Text[] = [];
+  private board!: Phaser.GameObjects.Container;
+  private yard: Yard = getYard(getSelection());
+  private settings: boolean[] = [];
+  private selectedSwitch = 0;
+  private lastDestination = -1;
   private active = false;
   private paused = false;
   private phase: 1 | 2 = 1;
   private elapsed = 0;
   private nextWagonAt = 0;
-  private selectedRoute: Route = 0;
   private wagon: Wagon | null = null;
-  private lastDestination: Route = 1;
   private destinationStreak = 0;
   private score = 0;
   private mistakes = 0;
@@ -121,9 +114,16 @@ export class GameScene extends Phaser.Scene {
     this.pauseButton.addEventListener('click', () => this.togglePause(), options);
     document.addEventListener('keydown', (event) => {
       if (this.instructions.open || document.querySelector<HTMLDialogElement>('#map-picker')!.open || !this.active || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (/^[1-4]$/.test(event.key)) {
+        const index = Number(event.key) - 1;
+        if (index < this.yard.switches.length && !this.paused) {
+          this.selectedSwitch = index;
+          this.drawSelectedRoute();
+        }
+      }
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
-        this.selectRoute(event.key === 'ArrowUp' ? 0 : 1);
+        this.selectRoute(event.key === 'ArrowDown');
       }
       if (event.code === 'KeyP' || event.key === 'Escape') {
         event.preventDefault();
@@ -143,7 +143,14 @@ export class GameScene extends Phaser.Scene {
   private chooseMap(): void {
     const resume = this.active && !this.paused;
     if (resume) this.togglePause();
-    showMapPicker(() => this.showInstructions(true), () => {
+    showMapPicker(() => {
+      this.yard = getYard(getSelection());
+      this.settings = this.yard.switches.map(() => false);
+      this.selectedSwitch = 0;
+      this.drawBoard();
+      this.drawSelectedRoute();
+      this.showInstructions(true);
+    }, () => {
       if (resume) this.togglePause();
     });
   }
@@ -192,7 +199,7 @@ export class GameScene extends Phaser.Scene {
     this.trainCount = 0;
     this.wagon = null;
     this.wagonView.setVisible(false);
-    this.lastDestination = 1;
+    this.lastDestination = -1;
     this.destinationStreak = 0;
     this.phase = 1;
     this.collisionUntil = 0;
@@ -209,7 +216,8 @@ export class GameScene extends Phaser.Scene {
     this.updateClock();
     this.setFeedback('Первый поезд на подходе.');
     this.syncShiftControls();
-    this.selectedRoute = 0;
+    this.settings = this.yard.switches.map(() => false);
+    this.selectedSwitch = 0;
     this.drawSelectedRoute();
     this.pauseButton.focus({ preventScroll: true });
 
@@ -226,32 +234,36 @@ export class GameScene extends Phaser.Scene {
     if (this.paused) this.pauseButton.focus({ preventScroll: true });
   }
 
-  private selectRoute(route: Route): void {
-    if (!this.active || this.paused || this.selectedRoute === route) return;
-    this.selectedRoute = route;
+  private selectRoute(divert: boolean): void {
+    if (!this.active || this.paused || this.settings[this.selectedSwitch] === divert) return;
+    this.settings[this.selectedSwitch] = divert;
     this.drawSelectedRoute();
-    this.appendEvent(`Стрелка 01 → ${ROUTES[route].name}`);
+    this.appendEvent(`Стрелка ${this.selectedSwitch + 1} · ${divert ? 'ответвление' : 'прямо'}`);
   }
 
   private drawSelectedRoute(): void {
-    const route = this.selectedRoute;
-    this.switchState.textContent = ROUTES[route].position;
-
+    const index = this.selectedSwitch;
+    this.switchState.textContent = `№ ${index + 1} · ${this.settings[index] ? 'Ответвление' : 'Прямо'}`;
     this.signal.clear();
-    this.signal.lineStyle(4.5, ROUTE_COLOR);
-    this.signal.lineBetween(48, TRACK_Y, SWITCH_X, TRACK_Y);
-    this.strokeBranch(this.signal, route, SWITCH_X, 888);
-    this.signal.fillStyle(FIELD_COLOR).fillCircle(SWITCH_X, TRACK_Y, 10);
-    this.signal.lineStyle(3, ROUTE_COLOR).strokeCircle(SWITCH_X, TRACK_Y, 10);
-
-    for (const index of [0, 1] as const) {
-      const { y } = ROUTES[index];
-      const occupied = this.wagon !== null && index !== this.wagon.destination;
-      this.signal.fillStyle(occupied ? SIGNAL_RED : SIGNAL_GREEN).fillCircle(916, y, 8);
-      this.trackLabels[index].setText(occupied ? 'ЗАНЯТО' : 'СВОБОДНО')
-        .setColor(occupied ? '#b3261e' : '#146b49');
+    this.signal.lineStyle(4, ROUTE_COLOR);
+    this.trace(this.signal, this.settings);
+    this.yard.switches.forEach((sw, i) => {
+      this.signal.fillStyle(i === index ? ROUTE_COLOR : FIELD_COLOR).fillCircle(sw.x, this.yard.lanes[sw.from], 8);
+      this.signal.lineStyle(2, ROUTE_COLOR).strokeCircle(sw.x, this.yard.lanes[sw.from], 8);
+    });
+    this.yard.lanes.forEach((y, i) => {
+      const occupied = this.wagon !== null && this.wagon.destination !== i;
+      this.signal.fillStyle(occupied ? SIGNAL_RED : SIGNAL_GREEN).fillCircle(920, y, 7);
       if (occupied) this.drawStandingWagon(y);
-    }
+    });
+  }
+
+  private trace(graphics: Phaser.GameObjects.Graphics, settings: boolean[]): void {
+    graphics.beginPath();
+    graphics.moveTo(48, this.yard.lanes[this.yard.entry]);
+    for (let x = 52; x < 888; x += 4) graphics.lineTo(x, laneAt(this.yard, settings, x).y);
+    graphics.lineTo(888, laneAt(this.yard, settings, 888).y);
+    graphics.strokePath();
   }
 
   private spawnWagon(): void {
@@ -262,33 +274,33 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // Два одинаковых вагона подряд возможны, третий получит другой маршрут.
-    const destination: Route = this.destinationStreak === 2
-      ? (this.lastDestination === 0 ? 1 : 0)
-      : (Math.random() < 0.5 ? 0 : 1);
+    const options = destinations(this.yard);
+    const choices = this.destinationStreak === 2 ? options.filter(n => n !== this.lastDestination) : options;
+    const destination = choices[Math.floor(Math.random() * choices.length)];
     this.destinationStreak = destination === this.lastDestination ? this.destinationStreak + 1 : 1;
     this.lastDestination = destination;
     const number = String(801 + this.trainCount++);
-    this.wagon = { number, destination, route: null, startedAt: this.elapsed, travelMs };
-    const path = ROUTES[destination].name;
+    this.wagon = { number, destination, settings: [...this.settings], locked: this.yard.switches.map(() => false), startedAt: this.elapsed, travelMs };
+    const path = `Путь ${destination + 1}`;
     this.routeStatus.textContent = 'Переведи стрелку до проезда поезда';
     this.trainStatus.textContent = `Поезд № ${number} → ${path}`;
-    this.trainPlate.setText(`№ ${number} → ${ROUTES[destination].code}`);
+    this.trainPlate.setText(`№ ${number} → ${destination + 1}`);
     this.appendEvent(`Прибытие № ${number} · ${path}`);
     this.drawSelectedRoute();
-    this.wagonView.setPosition(WAGON_START_X, TRACK_Y).setVisible(true);
+    this.wagonView.setPosition(WAGON_START_X, this.yard.lanes[this.yard.entry]).setVisible(true);
   }
 
   private moveWagon(wagon: Wagon): void {
     const progress = Math.min(1, (this.elapsed - wagon.startedAt) / wagon.travelMs);
     const x = Phaser.Math.Linear(WAGON_START_X, WAGON_END_X, progress);
 
-    // Колёса уже на выбранной ветке. Стрелка теперь влияет на следующий вагон.
-    if (x >= SWITCH_X && wagon.route === null) {
-      wagon.route = this.selectedRoute;
-      this.routeStatus.textContent = `Маршрут установлен · ${ROUTES[wagon.route].name}`;
-    }
-    const y = wagon.route === null ? TRACK_Y : this.branchY(x, wagon.route);
+    this.yard.switches.forEach((sw, i) => {
+      if (!wagon.locked[i]) {
+        wagon.settings[i] = this.settings[i];
+        if (x >= sw.x) wagon.locked[i] = true;
+      }
+    });
+    const { y } = laneAt(this.yard, wagon.settings, x);
     this.wagonView.setPosition(x, y);
 
     if (progress === 1) this.resolveWagon(wagon);
@@ -301,14 +313,14 @@ export class GameScene extends Phaser.Scene {
     this.wagonView.setVisible(false);
     this.drawSelectedRoute();
 
-    if (wagon.route === wagon.destination) {
+    if (laneAt(this.yard, wagon.settings, WAGON_END_X).lane === wagon.destination) {
       this.score += 1;
       this.setFeedback(`Поезд № ${wagon.number} пропущен · +1`, 'good');
       this.appendEvent(`№ ${wagon.number} пропущен · +1`, 'good');
       if (this.phase === 1 && this.score >= GAME_RULES.phaseTwoScore) this.enterPhaseTwo();
     } else {
       this.mistakes += 1;
-      const path = ROUTES[wagon.route ?? 0].name;
+      const path = `Путь ${laneAt(this.yard, wagon.settings, WAGON_END_X).lane + 1}`;
       const message = `Столкновение № ${wagon.number} · ${path}`;
       this.setFeedback(message, 'bad');
       this.appendEvent(message, 'bad');
@@ -406,19 +418,6 @@ export class GameScene extends Phaser.Scene {
     this.feedback.dataset.tone = tone;
   }
 
-  private branchY(x: number, route: Route): number {
-    const t = Phaser.Math.Clamp((x - SWITCH_X) / (CURVE_END_X - SWITCH_X), 0, 1);
-    return Phaser.Math.Linear(TRACK_Y, ROUTES[route].y, t * t * (3 - 2 * t));
-  }
-
-  private strokeBranch(graphics: Phaser.GameObjects.Graphics, route: Route, from: number, to: number): void {
-    graphics.beginPath();
-    graphics.moveTo(from, this.branchY(from, route));
-    for (let x = from + 8; x < to; x += 8) graphics.lineTo(x, this.branchY(x, route));
-    graphics.lineTo(to, this.branchY(to, route));
-    graphics.strokePath();
-  }
-
   private drawTrain(): void {
     const train = this.wagonArt;
     train.fillStyle(0x17293a).fillRoundedRect(-42, -15, 84, 30, 3);
@@ -433,8 +432,43 @@ export class GameScene extends Phaser.Scene {
     this.signal.lineStyle(3, SIGNAL_RED).strokeRect(842, y - 13, 48, 26);
   }
 
+  private drawEnvironment(board: Phaser.GameObjects.Graphics): void {
+    const { city, station } = getSelection();
+    // Scenery sits outside the track area. These are stylized surroundings.
+    if (city === 'moscow') {
+      const spacing = [45, 58, 36][station];
+      for (let x = 8; x < 930; x += spacing) {
+        const h = 8 + ((x * (station + 5)) % 19);
+        board.fillStyle(0xc3cdd5, .85).fillRoundedRect(x, 2, spacing - 8, h, 2);
+        if (station === 2) board.fillStyle(0xaebbc6).fillRect(x + 5, 6, 3, 5);
+      }
+      if (station === 1) {
+        for (let x = 12; x < 920; x += 34) board.fillStyle(0xb6c4ce).fillRect(x, 313, 24, 8);
+      }
+    } else if (city === 'petersburg') {
+      for (let x = 8; x < 930; x += [62, 42, 78][station]) {
+        board.fillStyle(0xb9cbd4).fillRoundedRect(x, 3, 30 + station * 5, 12 + x % 12, 2);
+      }
+      board.fillStyle(0xaecbd9, .85).fillRect(0, 309, 960, 12);
+      for (let x = 20; x < 950; x += 70 - station * 12) {
+        board.fillStyle(0x9bb7c7).fillRect(x, 307, 7, 16);
+      }
+    } else {
+      for (let x = 0; x < 960; x += 38 + station * 8) {
+        board.fillStyle(0xb9c8bd, .8).fillTriangle(x, 26, x + 24, 2 + x % 9, x + 48, 26);
+      }
+      board.fillStyle(0xaac9da, .85).fillRect(0, 308, 960, 15);
+      if (station === 2) {
+        for (let x = 10; x < 940; x += 42) board.fillStyle(0xa1b1b8).fillRect(x, 299, 32, 7);
+      }
+    }
+  }
+
   private drawBoard(): void {
+    this.board?.destroy(true);
+    this.board = this.add.container(0, 0);
     const board = this.add.graphics();
+    this.board.add(board);
     board.fillStyle(FIELD_COLOR).fillRect(0, 0, 960, 350);
     for (let x = 0; x <= 960; x += 20) {
       board.lineStyle(1, 0xbfcbd4, x % 100 ? .25 : .55).lineBetween(x, 0, x, 350);
@@ -442,18 +476,29 @@ export class GameScene extends Phaser.Scene {
     for (let y = 0; y <= 350; y += 20) {
       board.lineStyle(1, 0xbfcbd4, y % 100 ? .25 : .55).lineBetween(0, y, 960, y);
     }
-    board.fillStyle(0xd5dde3).fillRoundedRect(647, 38, 245, 20, 3).fillRoundedRect(647, 287, 245, 20, 3);
-    board.lineStyle(6, 0x1d3346);
-    board.lineBetween(48, TRACK_Y, SWITCH_X, TRACK_Y);
-    for (const route of [0, 1] as const) this.strokeBranch(board, route, SWITCH_X, 888);
-    const label = { fontFamily: 'monospace', color: '#12202c', fontSize: '19px' };
-    this.add.text(SWITCH_X, TRACK_Y + 28, 'С01', { ...label, color: '#57666f', fontSize: '17px' }).setOrigin(0.5, 0);
-    for (const route of [0, 1] as const) {
-      const { name, y } = ROUTES[route];
-      this.add.text(888, y - 44, name.toUpperCase(), label).setOrigin(1, 0);
-      this.trackLabels[route] = this.add.text(888, y + 31, 'СВОБОДНО', {
-        ...label, fontSize: '16px', color: '#146b49',
-      }).setOrigin(1, 0);
-    }
+    this.drawEnvironment(board);
+    // Platform strips and track labels follow each station's lane layout.
+    this.yard.lanes.forEach((y, i) => {
+      board.fillStyle(0xd0d9df).fillRoundedRect(730, y + 9, 155, 12, 3);
+      board.lineStyle(6, 0x1d3346).lineBetween(48, y, 888, y);
+      const label = this.add.text(890, y - 25, `П${i + 1}`, { fontFamily: 'monospace', fontSize: '16px', color: '#12202c' }).setOrigin(1, 0);
+      this.board.add(label);
+    });
+    this.yard.switches.forEach((sw, i) => {
+      board.lineStyle(5, 0x1d3346).beginPath().moveTo(sw.x, this.yard.lanes[sw.from]);
+      for (let dx = 4; dx <= SWITCH_LENGTH; dx += 4) {
+        const t = dx / SWITCH_LENGTH;
+        const y = this.yard.lanes[sw.from] + (this.yard.lanes[sw.to] - this.yard.lanes[sw.from]) * t * t * (3 - 2 * t);
+        board.lineTo(sw.x + dx, y);
+      }
+      board.strokePath();
+      this.board.add(this.add.text(sw.x, this.yard.lanes[sw.from] - 25, String(i + 1), {
+        fontFamily: 'monospace', fontSize: '16px', color: '#1a54c8',
+      }).setOrigin(.5, 0));
+    });
+    this.board.add(this.add.text(12, 326, this.yard.environment.toUpperCase(), {
+      fontFamily: 'monospace', fontSize: '13px', color: '#57666f',
+    }));
+    this.board.setDepth(-1);
   }
 }

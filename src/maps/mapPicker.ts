@@ -1,8 +1,11 @@
 import { CITIES, DEFAULT_SELECTION, type CityId, type MapSelection } from './cities';
 import { drawMap, svgEl } from './geography';
 import { facade } from './facades';
+import { mapNavigation } from './mapNavigation';
 
 let selected = { ...DEFAULT_SELECTION };
+let navigation: ReturnType<typeof mapNavigation> | undefined;
+export function getSelection(): MapSelection { return { ...selected }; }
 export function updateLocation(): void {
   const city = CITIES[selected.city], station = city.stations[selected.station];
   for (const id of ['selected-location', 'instruction-location', 'journal-location']) {
@@ -18,6 +21,11 @@ export function showMapPicker(accept: () => void, cancel: () => void): void {
   if (dialog.open) return;
   let candidate: MapSelection = { ...selected };
   let detail = false;
+  navigation ??= mapNavigation(dialog.querySelector<SVGSVGElement>('#picker-map')!);
+  const nav = navigation;
+  dialog.querySelector<HTMLButtonElement>('#map-plus')!.onclick = () => nav.zoom(1.5);
+  dialog.querySelector<HTMLButtonElement>('#map-minus')!.onclick = () => nav.zoom(1 / 1.5);
+  dialog.querySelector<HTMLButtonElement>('#map-center')!.onclick = () => nav.reset();
   const cities = dialog.querySelector('#city-options')!;
   const stations = dialog.querySelector('#station-options')!;
   const render = () => {
@@ -38,6 +46,7 @@ export function showMapPicker(accept: () => void, cancel: () => void): void {
       button.onclick = () => { candidate.station = i; detail = true; render(); };
       stations.append(button);
     });
+    nav.reset();
     drawMap(dialog.querySelector('#picker-map')!, candidate, detail);
     dialog.querySelector('#map-view')!.textContent = detail ? 'Показать весь город' : 'Приблизить вокзалы';
   };

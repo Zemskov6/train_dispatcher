@@ -79,7 +79,7 @@ dialog::backdrop,#instructions::backdrop { background:#12202c8c; backdrop-filter
 .map-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }.map-heading h2 { font:600 25px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; }.map-heading button { min-width:42px; }
 .city-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:16px 0 12px; }.city-options button { font-size:13px; }
 .map-preview { position:relative; height:clamp(170px,30dvh,300px); overflow:hidden; background:#dce7ec; border:1px solid var(--line); border-radius:8px; }
-#picker-map { width:100%; height:100%; }.map-preview button { position:absolute; top:10px; left:10px; font-size:10px; }.map-preview a { position:absolute; bottom:5px; right:8px; font:9px var(--mono); color:#37474f; background:#f4f7f8d9; padding:2px 4px; }
+#picker-map { width:100%; height:100%; }.map-preview > button { position:absolute; top:10px; left:10px; font-size:10px; }.map-preview a { position:absolute; bottom:5px; right:8px; font:9px var(--mono); color:#37474f; background:#f4f7f8d9; padding:2px 4px; }
 .station-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0 16px; }.station-options button { padding:9px 12px 14px; text-align:left; display:flex; flex-direction:column; align-items:stretch; gap:7px; color:var(--ink); background:#fff; border:1px solid var(--line); }
 .station-options button[aria-pressed='true'] { background:#e1eaf7; border:2px solid var(--accent); padding:8px 11px 13px; }.station-options svg { height:96px; width:100%; }.station-options strong { font:600 12px var(--mono); }.station-options span { font:11px/1.5 'Segoe UI',system-ui,sans-serif; color:var(--muted); }
 .map-bottom { display:flex; justify-content:space-between; align-items:center; gap:18px; }.map-bottom p { font:11px/1.6 var(--mono); color:var(--muted); }.map-bottom .primary { flex:none; }
@@ -91,3 +91,9 @@ dialog::backdrop,#instructions::backdrop { background:#12202c8c; backdrop-filter
  #map-picker { padding:16px; }.map-heading h2 { font-size:20px; }.city-options button { font-size:10px; padding:9px 5px; }.station-options { gap:6px; }.station-options button { padding:6px; }.station-options button[aria-pressed='true'] { padding:5px; }.station-options svg { height:70px; }.station-options strong { font-size:10px; }.station-options span { display:none; }.map-bottom { align-items:flex-start; }.map-bottom p { font-size:9px; }.map-bottom button { font-size:10px; }
 }
 @media (max-width:420px) { #station-facade { width:65px; }.location-strip p:last-child { display:none; }.scoreboard { gap:8px; }.phase-head,#phase-hint { font-size:9px; }.errors-block { padding-left:8px; }.header-actions button { padding:8px; font-size:10px; }.map-heading h2 { font-size:17px; } }
+
+#picker-map { touch-action:none; cursor:grab; }
+#picker-map:active { cursor:grabbing; }
+.map-tools { position:absolute; top:10px; right:10px; display:flex; gap:4px; }
+.map-tools button { min-height:32px; padding:5px 9px; font-size:12px; }
+@media (max-width:500px) { .map-tools { top:auto; bottom:22px; right:6px; } }
