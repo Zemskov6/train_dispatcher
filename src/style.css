@@ -145,3 +145,20 @@ dialog::backdrop,#instructions::backdrop { background:#12202c8c; backdrop-filter
   .map-credit { right:6px; bottom:6px; font-size:8px; }
   .field-message { left:6px; bottom:6px; }
 }
+
+/* Reputation and usable dispatch bonus */
+.scoreboard { grid-template-columns:110px minmax(0,1fr) auto auto auto; gap:14px; }
+#reputation { font:22px var(--mono); color:var(--ink); }
+.bonus-block { display:grid; gap:3px; }
+#bonus { font-size:11px; padding:6px 9px; white-space:nowrap; }
+#bonus:disabled { opacity:.55; cursor:default; }
+#bonus-status { font:10px var(--mono); color:var(--muted); }
+@media (max-width:800px) {
+  .scoreboard { grid-template-columns:65px minmax(0,1fr) auto auto; gap:8px; }
+  .bonus-block { grid-column:1/-1; display:flex; align-items:center; gap:8px; }
+  #reputation { font-size:17px; }
+}
+@media (max-width:420px) {
+  .scoreboard { grid-template-columns:55px minmax(0,1fr) auto; }
+  .scoreboard .errors-block { grid-column:auto; border:0; padding:0; }
+}

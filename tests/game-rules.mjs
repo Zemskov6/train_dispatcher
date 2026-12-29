@@ -14,7 +14,7 @@ try {
   } }, track() {}, Math });
   const yardSource = readFileSync(join(output, 'src/game/yard.js'), 'utf8').replaceAll('export ', '');
   const rulesSource = readFileSync(join(output, 'src/game/shiftRules.js'), 'utf8').replaceAll('export ', '');
-  vm.runInContext(yardSource + '\n' + rulesSource + '\nglobalThis.yards = { getYard, laneAt, destinations }; globalThis.rules = { SHIFT_MS, SHIFT_STAGES, MAX_ACTIVE_TRAINS, stageAt, canSpawn };', context);
+  vm.runInContext(yardSource + '\n' + rulesSource + '\nglobalThis.yards = { getYard, laneAt, destinations }; globalThis.rules = { SHIFT_MS, SHIFT_STAGES, MAX_ACTIVE_TRAINS, stageAt, canSpawn, MAX_REPUTATION, BONUS_EVERY, MAX_BONUSES, SLOW_MS, SLOW_FACTOR, nextReputation };', context);
   Object.assign(context, context.yards, context.rules);
   const source = readFileSync(join(output, 'src/game/GameScene.js'), 'utf8')
     .replace(/^import .*;\r?\n/gm, '').replace('export class GameScene', 'class GameScene');
@@ -25,7 +25,7 @@ try {
   let finished = 0, peak = 0;
   Object.assign(scene, {
     active: true, paused: false, elapsed: 0, collisionUntil: 0, phase: 0, phaseNoticeUntil: 0,
-    score: 0, mistakes: 0, wagons: [], occupiedUntil: new Map(), nextWagonAt: 0,
+    score: 0, mistakes: 0, reputation: 100, bonuses: 0, slowRemaining: 0, reputationLabel: {}, bonusButton: {}, bonusStatus: {}, wagons: [], occupiedUntil: new Map(), nextWagonAt: 0,
     trainCount: 0, destinationStreak: 0, lastDestination: -1,
     yard: context.getYard({ city: 'moscow', station: 0 }), settings: [false, false], selectedSwitch: 0,
     add: { graphics: () => chain, text: () => chain, container: () => ({ ...{}, setPosition() { return this; }, destroy() {} }) },
@@ -49,12 +49,13 @@ try {
   scene.paused = false;
   scene.selectRoute(true);
   assert.equal(scene.settings[0], true);
-  const wagon = { number: '801', destination: 0, settings: [false, false], locked: [false, false], startedAt: 0, travelMs: 3800, view: chain };
+  const wagon = { number: '801', destination: 0, settings: [false, false], locked: [false, false], startedAt: 0, travelMs: 3800, travelledMs: 2000, view: chain };
   scene.elapsed = 2000;
   scene.moveWagon(wagon);
   assert.equal(wagon.locked[0], true);
   scene.settings[0] = false;
   scene.elapsed = 2100;
+  wagon.travelledMs = 2100;
   scene.moveWagon(wagon);
   assert.equal(wagon.settings[0], true, 'Passed switch keeps its setting');
   scene.elapsed = 0;
@@ -72,6 +73,7 @@ try {
         }
       }
     }
+    scene.reputation = 100; // Isolate progression from the failure condition.
     scene.update(t, 50);
     phases.add(scene.phase);
     peak = Math.max(peak, scene.wagons.length);
@@ -109,9 +111,31 @@ try {
   scene.wagons = [arrival];
   scene.resolveWagon(arrival);
   assert.equal(scene.mistakes, 1);
-  assert.equal(scene.active, true, 'Collisions do not end a shift');
+  assert.equal(scene.active, true, 'A nonfatal collision does not end a shift');
   scene.update(0, 3201);
   assert.equal(scene.occupiedUntil.has(scene.yard.entry), false);
+
+  assert.equal(context.nextReputation(99, true), 100);
+  assert.equal(context.nextReputation(10, false), 0);
+  scene.bonuses = 1; scene.slowRemaining = 0; scene.paused = false;
+  scene.activateBonus();
+  assert.equal(scene.bonuses, 0);
+  assert.equal(scene.slowRemaining, 30000);
+  const moving = { ...wagon, travelledMs: 0, travelMs: 100000, view: chain };
+  scene.wagons = [moving];
+  scene.update(0, 1000);
+  assert.equal(moving.travelledMs, 600);
+  scene.paused = true;
+  scene.update(0, 1000);
+  assert.equal(scene.slowRemaining, 29000);
+  scene.paused = false; scene.wagons = []; scene.reputation = 25;
+  scene.resolveWagon({ ...arrival, destination: -1 });
+  assert.equal(scene.reputation, 0);
+  assert.equal(scene.active, false, 'Zero reputation ends the shift');
+  scene.active = true; scene.reputation = 100; scene.score = 4;
+  scene.occupiedUntil.clear();
+  scene.resolveWagon(arrival);
+  assert.equal(scene.bonuses, 1, 'Every fifth delivery awards a charge');
 
   scene.instructions = { open: false, showModal() { this.open = true; } };
   scene.instructionStart = {};

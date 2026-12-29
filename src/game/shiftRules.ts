@@ -22,3 +22,15 @@ export function canSpawn(elapsed: number, active: number): boolean {
   const stage = SHIFT_STAGES[stageAt(elapsed)];
   return active < Math.min(stage.capacity, MAX_ACTIVE_TRAINS) && elapsed + stage.travelMs <= SHIFT_MS;
 }
+
+export const MAX_REPUTATION = 100;
+export const COLLISION_PENALTY = 25;
+export const DELIVERY_REWARD = 2;
+export const BONUS_EVERY = 5;
+export const MAX_BONUSES = 2;
+export const SLOW_MS = 30_000;
+export const SLOW_FACTOR = 0.6;
+
+export function nextReputation(current: number, success: boolean): number {
+  return Math.max(0, Math.min(MAX_REPUTATION, current + (success ? DELIVERY_REWARD : -COLLISION_PENALTY)));
+}

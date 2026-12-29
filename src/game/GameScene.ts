@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { track } from '../analytics';
 import { showMapPicker, updateLocation, getSelection } from '../maps/mapPicker';
 import { getYard, laneAt, destinations, SWITCH_LENGTH, type Yard } from './yard';
-import { SHIFT_MS, SHIFT_STAGES, stageAt, canSpawn } from './shiftRules';
+import { SHIFT_MS, SHIFT_STAGES, stageAt, canSpawn, MAX_REPUTATION, BONUS_EVERY, MAX_BONUSES, SLOW_MS, SLOW_FACTOR, nextReputation } from './shiftRules';
 
 const PHASE_NOTICE_MS = 2400;
 const COLLISION_NOTICE_MS = 550;
@@ -22,6 +22,7 @@ interface Wagon {
   locked: boolean[];
   startedAt: number;
   travelMs: number;
+  travelledMs: number;
   view: Phaser.GameObjects.Container;
   plate: Phaser.GameObjects.Text;
 }
@@ -73,6 +74,12 @@ export class GameScene extends Phaser.Scene {
   private destinationStreak = 0;
   private score = 0;
   private mistakes = 0;
+  private reputation = MAX_REPUTATION;
+  private bonuses = 0;
+  private slowRemaining = 0;
+  private readonly reputationLabel = document.querySelector<HTMLElement>('#reputation')!;
+  private readonly bonusButton = document.querySelector<HTMLButtonElement>('#bonus')!;
+  private readonly bonusStatus = document.querySelector<HTMLElement>('#bonus-status')!;
 
   constructor() {
     super('GameScene');
@@ -98,8 +105,13 @@ export class GameScene extends Phaser.Scene {
       this.resumeAfterHelp = false;
     }, options);
     this.pauseButton.addEventListener('click', () => this.togglePause(), options);
+    this.bonusButton.addEventListener('click', () => this.activateBonus(), options);
     document.addEventListener('keydown', (event) => {
       if (this.instructions.open || document.querySelector<HTMLDialogElement>('#map-picker')!.open || !this.active || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.code === 'KeyB') {
+        event.preventDefault();
+        this.activateBonus();
+      }
       if (/^[1-4]$/.test(event.key)) {
         const index = Number(event.key) - 1;
         if (index < this.yard.switches.length && !this.paused) {
@@ -160,7 +172,12 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.active || this.paused) return;
 
-    this.elapsed = Math.min(SHIFT_MS, this.elapsed + delta);
+    const step = Math.min(delta, SHIFT_MS - this.elapsed);
+    const slowed = Math.min(step, this.slowRemaining);
+    const movement = slowed * SLOW_FACTOR + (step - slowed);
+    this.slowRemaining = Math.max(0, this.slowRemaining - step);
+    this.elapsed += step;
+    this.updateBonusUI();
     this.updateClock();
     this.updateStageProgress();
     const stage = stageAt(this.elapsed);
@@ -171,7 +188,11 @@ export class GameScene extends Phaser.Scene {
         this.drawSelectedRoute();
       }
     }
-    for (const wagon of [...this.wagons]) this.moveWagon(wagon);
+    for (const wagon of [...this.wagons]) {
+      wagon.travelledMs += movement;
+      this.moveWagon(wagon);
+      if (!this.active) return;
+    }
     this.updateEffects();
     if (this.elapsed >= SHIFT_MS) {
       this.endShift();
@@ -188,6 +209,10 @@ export class GameScene extends Phaser.Scene {
     this.nextWagonAt = 0;
     this.score = 0;
     this.mistakes = 0;
+    this.reputation = MAX_REPUTATION;
+    this.bonuses = 0;
+    this.slowRemaining = 0;
+    this.updateBonusUI();
     this.trainCount = 0;
     this.clearWagons();
     this.occupiedUntil.clear();
@@ -284,7 +309,7 @@ export class GameScene extends Phaser.Scene {
       fontFamily: 'monospace', fontSize: '20px', resolution: 2, color: '#12202c',
     }).setOrigin(0.5, 1);
     const view = this.add.container(WAGON_START_X, this.yard.lanes[this.yard.entry], [art, plate]);
-    this.wagons.push({ number, destination, settings: [...this.settings], locked: this.yard.switches.map(() => false), startedAt: this.elapsed, travelMs, view, plate });
+    this.wagons.push({ number, destination, settings: [...this.settings], locked: this.yard.switches.map(() => false), startedAt: this.elapsed, travelMs, travelledMs: 0, view, plate });
     const path = `Путь ${destination + 1}`;
     this.routeStatus.textContent = 'Переведи стрелку до проезда поезда';
     this.appendEvent(`Прибытие № ${number} · ${path}`);
@@ -306,7 +331,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private moveWagon(wagon: Wagon): void {
-    const progress = Math.min(1, (this.elapsed - wagon.startedAt) / wagon.travelMs);
+    const progress = Math.min(1, wagon.travelledMs / wagon.travelMs);
     const x = Phaser.Math.Linear(WAGON_START_X, WAGON_END_X, progress);
 
     this.yard.switches.forEach((sw, i) => {
@@ -333,11 +358,17 @@ export class GameScene extends Phaser.Scene {
     if (lane === wagon.destination && !occupied) {
       this.occupiedUntil.set(lane, this.elapsed + PLATFORM_DWELL_MS);
       this.score += 1;
+      this.reputation = nextReputation(this.reputation, true);
+      if (this.score % BONUS_EVERY === 0 && this.bonuses < MAX_BONUSES) {
+        this.bonuses++;
+        this.appendEvent('Получен заряд замедления · B', 'attention');
+      }
       this.setFeedback(`Поезд № ${wagon.number} пропущен · +1`, 'good');
       this.appendEvent(`№ ${wagon.number} пропущен · +1`, 'good');
 
     } else {
       this.mistakes += 1;
+      this.reputation = nextReputation(this.reputation, false);
       const path = `Путь ${laneAt(this.yard, wagon.settings, WAGON_END_X).lane + 1}`;
       const message = `Столкновение № ${wagon.number} · ${path}${occupied ? ' занят' : ' · неверный маршрут'}`;
       this.setFeedback(message, 'bad');
@@ -347,11 +378,30 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.updateScore();
+    this.updateBonusUI();
     this.drawSelectedRoute();
+    if (this.reputation === 0) this.endShift(true);
   }
 
-  private endShift(): void {
+  private activateBonus(): void {
+    if (!this.active || this.paused || this.bonuses === 0 || this.slowRemaining > 0) return;
+    this.bonuses--;
+    this.slowRemaining = SLOW_MS;
+    this.appendEvent('Замедление · 30 секунд', 'attention');
+    this.updateBonusUI();
+  }
+
+  private updateBonusUI(): void {
+    this.reputationLabel.textContent = `${this.reputation}%`;
+    const seconds = Math.ceil(this.slowRemaining / 1000);
+    const status = seconds ? `Замедление: ${seconds} с` : `Заряды: ${this.bonuses}/${MAX_BONUSES}`;
+    if (this.bonusStatus.textContent !== status) this.bonusStatus.textContent = status;
+    this.bonusButton.disabled = !this.active || this.paused || !this.bonuses || seconds > 0;
+  }
+
+  private endShift(failed = false): void {
     this.active = false;
+    this.slowRemaining = 0;
     this.collisionUntil = Math.max(0, this.collisionUntil - this.elapsed);
     this.phaseNotice.hidden = true;
     this.routeStatus.textContent = 'Смена окончена';
@@ -362,9 +412,9 @@ export class GameScene extends Phaser.Scene {
     const total = this.score + this.mistakes;
     const accuracy = total ? Math.round(this.score / total * 100) : 0;
     const grade = accuracy >= 95 ? 'Отлично' : accuracy >= 80 ? 'Хорошо' : 'Нужна практика';
-    this.appendEvent('Смена завершена', 'good');
+    this.appendEvent(failed ? 'Смена провалена' : 'Смена завершена', failed ? 'bad' : 'good');
     this.setFeedback('');
-    this.shiftSummary.textContent = `Смена завершена · ${grade} · Пропущено: ${this.score} · Столкновения: ${this.mistakes} · Точность: ${accuracy}% · Этап: ${this.phase + 1}/${SHIFT_STAGES.length}`;
+    this.shiftSummary.textContent = `${failed ? 'Смена провалена' : 'Смена завершена'} · Репутация: ${this.reputation}% · ${grade} · Пропущено: ${this.score} · Столкновения: ${this.mistakes} · Точность: ${accuracy}% · Этап: ${this.phase + 1}/${SHIFT_STAGES.length}`;
     this.shiftSummary.hidden = false;
     this.syncShiftControls();
     this.startButton.focus();
@@ -372,6 +422,7 @@ export class GameScene extends Phaser.Scene {
 
   private syncShiftControls(): void {
     this.pauseButton.hidden = !this.active;
+    this.updateBonusUI();
     this.pauseIndicator.hidden = !this.paused;
     this.pauseButton.textContent = this.paused ? 'Продолжить' : 'Пауза · P / Esc';
   }
