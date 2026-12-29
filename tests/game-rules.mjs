@@ -135,6 +135,11 @@ try {
   const navSource = readFileSync(join(output, 'src/maps/mapNavigation.js'), 'utf8').replaceAll('export ', '');
   vm.runInContext(`${navSource}\nglobalThis.makeNavigation = mapNavigation`, navContext);
   const nav = navContext.makeNavigation(svg);
+  handlers.pointerdown({ button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+  handlers.pointermove({ pointerId: 1, clientX: 140, clientY: 100 });
+  assert.equal(attributes.viewBox.split(' ')[0], '-40', 'Overview must also be draggable');
+  handlers.pointerup();
+  nav.reset();
   nav.zoom(2);
   assert.notEqual(attributes.viewBox, '0 0 760 400');
   handlers.pointerdown({ button: 0, pointerId: 1, clientX: 100, clientY: 100 });

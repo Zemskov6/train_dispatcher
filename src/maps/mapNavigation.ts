@@ -4,8 +4,10 @@ export function mapNavigation(svg: SVGSVGElement) {
   let box = { ...base };
   let drag: { id: number; x: number; y: number; left: number; top: number } | null = null;
   const apply = () => {
-    box.x = Math.max(0, Math.min(760 - box.width, box.x));
-    box.y = Math.max(0, Math.min(400 - box.height, box.y));
+    // Allow panning even at the overview scale, with a margin around the data.
+    const marginX = box.width * .35, marginY = box.height * .35;
+    box.x = Math.max(-marginX, Math.min(760 - box.width + marginX, box.x));
+    box.y = Math.max(-marginY, Math.min(400 - box.height + marginY, box.y));
     svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.width} ${box.height}`);
   };
   const point = (x: number, y: number) => {

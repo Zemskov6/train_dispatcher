@@ -92,7 +92,7 @@ dialog::backdrop,#instructions::backdrop { background:#12202c8c; backdrop-filter
 }
 @media (max-width:420px) { #station-facade { width:65px; }.location-strip p:last-child { display:none; }.scoreboard { gap:8px; }.phase-head,#phase-hint { font-size:9px; }.errors-block { padding-left:8px; }.header-actions button { padding:8px; font-size:10px; }.map-heading h2 { font-size:17px; } }
 
-#picker-map { touch-action:none; cursor:grab; }
+#picker-map { touch-action:none; cursor:grab; background:#dce7ec; }
 #picker-map:active { cursor:grabbing; }
 .map-tools { position:absolute; top:10px; right:10px; display:flex; gap:4px; }
 .map-tools button { min-height:32px; padding:5px 9px; font-size:12px; }

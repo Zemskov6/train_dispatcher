@@ -6,12 +6,12 @@ import { getYard, laneAt, destinations, SWITCH_LENGTH, type Yard } from './yard'
 const GAME_RULES = {
   shiftMs: 240_000,
   maxMistakes: 3,
-  firstTravelMs: 3800,
-  lastTravelMs: 2250,
-  wagonGapMs: 600,
+  firstTravelMs: 7000,
+  lastTravelMs: 4800,
+  wagonGapMs: 900,
   phaseTwoScore: 10,
-  phaseTwoSpeed: 1.8,
-  phaseTwoGapMs: 140,
+  phaseTwoSpeed: 1.35,
+  phaseTwoGapMs: 350,
 };
 
 const PHASE_NOTICE_MS = 2400;
@@ -87,6 +87,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Render at twice the logical size for crisp rails and labels on large screens.
+    this.cameras.main.setOrigin(0, 0).setZoom(2);
     this.drawBoard();
     this.signal = this.add.graphics();
     this.wagonArt = this.add.graphics();
@@ -94,6 +96,7 @@ export class GameScene extends Phaser.Scene {
     this.trainPlate = this.add.text(0, -38, '', {
       fontFamily: 'monospace',
       fontSize: '20px',
+      resolution: 2,
       color: '#12202c',
     }).setOrigin(0.5, 1);
     this.wagonView = this.add.container(0, 0, [this.wagonArt, this.trainPlate]).setVisible(false);
@@ -245,7 +248,7 @@ export class GameScene extends Phaser.Scene {
     const index = this.selectedSwitch;
     this.switchState.textContent = `№ ${index + 1} · ${this.settings[index] ? 'Ответвление' : 'Прямо'}`;
     this.signal.clear();
-    this.signal.lineStyle(4, ROUTE_COLOR);
+    this.signal.lineStyle(3, ROUTE_COLOR, .9);
     this.trace(this.signal, this.settings);
     this.yard.switches.forEach((sw, i) => {
       this.signal.fillStyle(i === index ? ROUTE_COLOR : FIELD_COLOR).fillCircle(sw.x, this.yard.lanes[sw.from], 8);
@@ -400,7 +403,7 @@ export class GameScene extends Phaser.Scene {
     this.phaseProgress.setAttribute('aria-valuenow', String(progress));
     this.phaseProgress.setAttribute('aria-valuemax', String(GAME_RULES.phaseTwoScore));
     this.phaseProgressLabel.textContent = `${String(progress).padStart(2, '0')} / ${GAME_RULES.phaseTwoScore}`;
-    this.phaseHint.textContent = this.phase === 2 ? 'Ускоренный пропуск · скорость ×1,8' : `До ускорения осталось: ${GAME_RULES.phaseTwoScore - progress}`;
+    this.phaseHint.textContent = this.phase === 2 ? 'Ускоренный пропуск · скорость ×1,35' : `До ускорения осталось: ${GAME_RULES.phaseTwoScore - progress}`;
   }
 
   private updateClock(): void {
@@ -423,7 +426,10 @@ export class GameScene extends Phaser.Scene {
     train.fillStyle(0x17293a).fillRoundedRect(-42, -15, 84, 30, 3);
     train.lineStyle(2, ROUTE_COLOR).strokeRoundedRect(-42, -15, 84, 30, 3);
     train.fillStyle(ROUTE_COLOR).fillRect(34, -12, 6, 24);
-    train.fillStyle(0xc5dbe7).fillRoundedRect(19, -9, 16, 11, 1);
+    train.fillStyle(0xc5dbe7).fillRoundedRect(19, -9, 13, 10, 2);
+    train.fillStyle(0x7797ad);
+    for (let x = -32; x < 12; x += 15) train.fillRoundedRect(x, -9, 10, 9, 2);
+    train.lineStyle(1, 0x7797ad).lineBetween(-36, 7, 30, 7);
     train.fillStyle(0x57666f).fillCircle(-26, 17, 4.5).fillCircle(26, 17, 4.5);
   }
 
@@ -480,24 +486,33 @@ export class GameScene extends Phaser.Scene {
     // Platform strips and track labels follow each station's lane layout.
     this.yard.lanes.forEach((y, i) => {
       board.fillStyle(0xd0d9df).fillRoundedRect(730, y + 9, 155, 12, 3);
-      board.lineStyle(6, 0x1d3346).lineBetween(48, y, 888, y);
-      const label = this.add.text(890, y - 25, `П${i + 1}`, { fontFamily: 'monospace', fontSize: '16px', color: '#12202c' }).setOrigin(1, 0);
+      // Sleepers sit below two parallel rails.
+      board.lineStyle(2, 0x718594, .8);
+      for (let x = 48; x <= 888; x += 12) board.lineBetween(x, y - 7, x, y + 7);
+      board.lineStyle(2.5, 0x1d3346).lineBetween(48, y - 3, 888, y - 3);
+      board.lineBetween(48, y + 3, 888, y + 3);
+      const label = this.add.text(890, y - 25, `П${i + 1}`, { fontFamily: 'monospace', resolution: 2, fontSize: '16px', color: '#12202c' }).setOrigin(1, 0);
       this.board.add(label);
     });
     this.yard.switches.forEach((sw, i) => {
-      board.lineStyle(5, 0x1d3346).beginPath().moveTo(sw.x, this.yard.lanes[sw.from]);
-      for (let dx = 4; dx <= SWITCH_LENGTH; dx += 4) {
-        const t = dx / SWITCH_LENGTH;
-        const y = this.yard.lanes[sw.from] + (this.yard.lanes[sw.to] - this.yard.lanes[sw.from]) * t * t * (3 - 2 * t);
-        board.lineTo(sw.x + dx, y);
+      const curveY = (t: number) => this.yard.lanes[sw.from]
+        + (this.yard.lanes[sw.to] - this.yard.lanes[sw.from]) * t * t * (3 - 2 * t);
+      board.lineStyle(2, 0x718594, .8);
+      for (let dx = 0; dx <= SWITCH_LENGTH; dx += 8) {
+        const y = curveY(dx / SWITCH_LENGTH);
+        board.lineBetween(sw.x + dx - 4, y - 4, sw.x + dx + 4, y + 4);
       }
-      board.strokePath();
+      for (const offset of [-3, 3]) {
+        board.lineStyle(2.5, 0x1d3346).beginPath().moveTo(sw.x, curveY(0) + offset);
+        for (let dx = 2; dx <= SWITCH_LENGTH; dx += 2) board.lineTo(sw.x + dx, curveY(dx / SWITCH_LENGTH) + offset);
+        board.strokePath();
+      }
       this.board.add(this.add.text(sw.x, this.yard.lanes[sw.from] - 25, String(i + 1), {
-        fontFamily: 'monospace', fontSize: '16px', color: '#1a54c8',
+        fontFamily: 'monospace', resolution: 2, fontSize: '16px', color: '#1a54c8',
       }).setOrigin(.5, 0));
     });
     this.board.add(this.add.text(12, 326, this.yard.environment.toUpperCase(), {
-      fontFamily: 'monospace', fontSize: '13px', color: '#57666f',
+      fontFamily: 'monospace', resolution: 2, fontSize: '13px', color: '#57666f',
     }));
     this.board.setDepth(-1);
   }
