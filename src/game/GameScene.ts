@@ -121,11 +121,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
-        this.selectAdjacentSwitch(event.key === 'ArrowUp' ? -1 : 1);
-      }
-      if (event.code === 'Space') {
-        event.preventDefault();
-        this.selectRoute(!this.settings[this.selectedSwitch]);
+        this.selectRoute(event.key === 'ArrowDown');
       }
       if (event.code === 'KeyP' || event.key === 'Escape') {
         event.preventDefault();
@@ -253,18 +249,6 @@ export class GameScene extends Phaser.Scene {
     this.appendEvent(this.paused ? 'Пауза' : 'Движение возобновлено');
     this.syncShiftControls();
     if (this.paused) this.pauseButton.focus({ preventScroll: true });
-  }
-
-  private selectAdjacentSwitch(direction: -1 | 1): void {
-    if (!this.active || this.paused) return;
-    const order = this.yard.switches.map((sw, index) => ({ index, y: this.yard.lanes[sw.from], x: sw.x }))
-      .sort((a, b) => a.y - b.y || a.x - b.x);
-    const position = order.findIndex(sw => sw.index === this.selectedSwitch);
-    const next = order[Math.max(0, Math.min(order.length - 1, position + direction))];
-    if (next && next.index !== this.selectedSwitch) {
-      this.selectedSwitch = next.index;
-      this.drawSelectedRoute();
-    }
   }
 
   private selectRoute(divert: boolean): void {
@@ -517,8 +501,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawTrain(train: Phaser.GameObjects.Graphics): void {
-    train.fillStyle(0x17293a).fillRect(-42, -15, 84, 30);
-    train.lineStyle(2, ROUTE_COLOR).strokeRect(-42, -15, 84, 30);
+    train.fillStyle(0x17293a).fillRoundedRect(-42, -15, 84, 30, 3);
+    train.lineStyle(2, ROUTE_COLOR).strokeRoundedRect(-42, -15, 84, 30, 3);
+    train.fillStyle(ROUTE_COLOR).fillRect(34, -12, 6, 24);
+    train.fillStyle(0xc5dbe7).fillRoundedRect(19, -9, 13, 10, 2);
+    train.fillStyle(0x7797ad);
+    for (let x = -32; x < 12; x += 15) train.fillRoundedRect(x, -9, 10, 9, 2);
+    train.lineStyle(1, 0x7797ad).lineBetween(-36, 7, 30, 7);
+    train.fillStyle(0x57666f).fillCircle(-26, 17, 4.5).fillCircle(26, 17, 4.5);
   }
 
   private drawBoard(): void {
