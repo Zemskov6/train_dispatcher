@@ -38,4 +38,3 @@ export const CITIES: Record<CityId, City> = {
 };
 export interface MapSelection { city: CityId; station: number }
 export const DEFAULT_SELECTION: MapSelection = { city: 'moscow', station: 0 };
-
